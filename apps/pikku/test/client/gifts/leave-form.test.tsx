@@ -446,15 +446,13 @@ describe("the form a visitor leaves a note with", () => {
     });
   });
 
-  it("says where the note went once the island has taken it", async () => {
+  it("is left empty once the island has taken the note, and leaves it to whoever holds it to say so", async () => {
     const checks = loadCheck();
     serve(() => taken("note"));
     const within = await formWithNote(checks, "A note from the tests.");
     await leaveIt(within);
 
-    expect(told(within)).toBe(
-      "Your note is in the letterbox at the Post Office. Pikku looks in when Pikku is next there and awake."
-    );
+    expect(told(within)).toBe("");
     expect(wordsField(within, "Your note").value).toBe("");
     expect(left).toBe(1);
   });
@@ -483,7 +481,7 @@ describe("the form a visitor leaves a note with", () => {
 
     expect(waiting).toBe("Leaving it…");
     expect(stopped).toBeTruthy();
-    expect(told(within)).toContain("Your note is in the letterbox");
+    expect(told(within)).toBe("");
     expect(sendButton(within).textContent).toBe("Leave it on the island");
   });
 
@@ -614,7 +612,7 @@ describe("the form a visitor leaves a picture with", () => {
     expect(redrawn).toBe("the picture, redrawn small");
   });
 
-  it("says where the picture went, and is ready for another", async () => {
+  it("is ready for another picture once the island has taken one", async () => {
     const checks = loadCheck();
     const { letGo } = watchAddresses();
     serve(() => taken("picture"));
@@ -622,9 +620,7 @@ describe("the form a visitor leaves a picture with", () => {
     const shown = preview(within)?.src;
     await leaveIt(within);
 
-    expect(told(within)).toBe(
-      "Your picture is in the letterbox at the Post Office. Pikku looks in when Pikku is next there and awake."
-    );
+    expect(told(within)).toBe("");
     expect(preview(within)).toBeNull();
     expect(letGo.mock.calls).toStrictEqual([[shown ?? ""]]);
     expect(sendButton(within).disabled).toBeTruthy();

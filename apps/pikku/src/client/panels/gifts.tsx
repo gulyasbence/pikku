@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type {
   GiftsPage,
@@ -17,6 +17,7 @@ import {
   describeWaiting,
   nameOfKind,
 } from "../gifts/words.ts";
+import { Modal } from "../hud/modal.tsx";
 import { usePage } from "../live/use-page.ts";
 import type { Loaded } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
@@ -114,6 +115,53 @@ const Shelf = ({ page }: ShelfProps) => (
   </section>
 );
 
+interface OpeningProps {
+  /** The public key of the check that a visitor is a person. */
+  siteKey: string;
+  onLeft: (gift: OwnGift) => void;
+}
+
+/**
+ * The button that opens the form to leave something with, and the form
+ * while it is open, on a sheet of its own over the page. The sheet is put
+ * away as soon as something has been left, and the page says where it went.
+ */
+const Opening = ({ siteKey, onLeft }: OpeningProps) => {
+  const [open, setOpen] = useState(false);
+
+  const leave = (gift: OwnGift): void => {
+    setOpen(false);
+    onLeft(gift);
+  };
+
+  return (
+    <>
+      <div className="flex pt-1">
+        <button
+          aria-haspopup="dialog"
+          className="bg-ink text-paper-bright hover:bg-ink/85 focus-visible:outline-ink rounded-lg px-3 py-1.5 text-base/7 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px sm:text-sm/6"
+          onClick={() => {
+            setOpen(true);
+          }}
+          type="button"
+        >
+          Leave a gift
+        </button>
+      </div>
+      {open ? (
+        <Modal
+          onClose={() => {
+            setOpen(false);
+          }}
+          title="Leave a gift"
+        >
+          <LeaveForm onLeft={leave} siteKey={siteKey} />
+        </Modal>
+      ) : null}
+    </>
+  );
+};
+
 interface LeavingProps {
   page: GiftsPage;
   mine: Loaded<OwnGiftsPage>;
@@ -123,15 +171,25 @@ interface LeavingProps {
 }
 
 /**
- * The form to leave something with, or why there is none. It is held back
+ * The button to leave something with, or why there is none. It is held back
  * until it is known whether the visitor has anything left to leave today, so
  * that nobody writes a note only to have it turned away.
  *
- * The form goes when the day's last thing has been left, and what it said of
- * that thing would go with it. So it is said again here, above the word that
- * there is no more to leave today.
+ * Where the last thing left from this page went is said here, above the
+ * button, or above the word that there is no more to leave today.
  */
 const Leaving = ({ page, mine, last, onLeft }: LeavingProps) => {
+  const arrival = useRef<HTMLOutputElement>(null);
+
+  // Whoever has just left something is taken to the word of where it went.
+  // The button they pressed is where they would be put back, and it goes
+  // when that was the day's last thing, which would leave them nowhere.
+  useEffect(() => {
+    if (last !== null) {
+      arrival.current?.focus();
+    }
+  }, [last]);
+
   if (!page.open || page.siteKey === null) {
     return <p className={`${LINE} text-ink/85`}>{REFUSALS.closed}</p>;
   }
@@ -140,23 +198,21 @@ const Leaving = ({ page, mine, last, onLeft }: LeavingProps) => {
     return null;
   }
 
-  if (mine.status === "ready" && mine.data.left === 0) {
-    return (
-      <>
-        {last === null ? null : (
-          <output className={`${LINE} text-ink block`}>
-            {describeArrival(last)}
-          </output>
-        )}
-        <p className={`${LINE} text-ink/85`}>{REFUSALS.limit}</p>
-      </>
-    );
-  }
-
   return (
-    <div className="pt-2">
-      <LeaveForm onLeft={onLeft} siteKey={page.siteKey} />
-    </div>
+    <>
+      <output
+        className={`${LINE} text-ink block outline-none empty:hidden`}
+        ref={arrival}
+        tabIndex={-1}
+      >
+        {last === null ? null : describeArrival(last)}
+      </output>
+      {mine.status === "ready" && mine.data.left === 0 ? (
+        <p className={`${LINE} text-ink/85`}>{REFUSALS.limit}</p>
+      ) : (
+        <Opening onLeft={onLeft} siteKey={page.siteKey} />
+      )}
+    </>
   );
 };
 
@@ -178,11 +234,7 @@ const Door = ({ page, left, onLeft }: DoorProps) => {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* A notice pinned to the page, with a coral edge. */}
-      <section
-        aria-labelledby="leave"
-        className="border-coral flex flex-col gap-2 rounded-r-lg border-l-[3px] bg-[#f9e6c5] px-4 py-3.5"
-      >
+      <section aria-labelledby="leave" className="flex flex-col gap-1.5">
         <Heading id="leave">Leave something</Heading>
         <Leaving
           last={left.at(-1) ?? null}
