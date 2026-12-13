@@ -70,7 +70,7 @@ Keep keys out of the repo. `.dev.vars` and every `.env` file are ignored by git.
 | `routes` | `pikku.world`, as a custom domain | The address the Worker answers at. Change it to your own |
 | `main` | `src/server/site.ts` | The Worker's entry in a build: the world, and the site's own code beside it |
 | `assets.directory` | `./dist/client` | Where the built site's pages are |
-| `assets.run_worker_first` | `/agents/*`, `/api/*` | The paths that always reach the Worker's code. A build adds every page to them, so that a docs page can be asked for as Markdown. Scripts, stylesheets and fonts are still served with no code run |
+| `assets.run_worker_first` | `/agents/*`, `/api/*` | The paths that always reach the Worker's code. A build adds every page to them, so that a docs page can be asked for as Markdown, and every address under `/.well-known` but the files it writes there, so that [Pikku's key for the post office](/docs/running/mail) is the world's to answer. Scripts, stylesheets and fonts are still served with no code run |
 | `assets.not_found_handling` | `404-page` | An unknown address gets the site's 404 page |
 | `assets.html_handling` | `drop-trailing-slash` | Pages are served without a slash on the end, as `/docs/quickstart` |
 | `triggers.crons` | `*/5 * * * *` | Every five minutes the world is asked to look itself over, and sends word if something is wrong. See [Keeping watch](/docs/running/watching) |
