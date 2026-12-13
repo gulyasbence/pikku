@@ -10,6 +10,7 @@ import {
   putToBed,
   rouse,
   turnBack,
+  writtenFor,
 } from "../../src/world/actions.ts";
 import {
   BROWSE_SECONDS,
@@ -1121,6 +1122,30 @@ describe("writing something for X", () => {
       ok: false,
       reason:
         "A post cannot carry a long run of letters and digits. Leave it out.",
+    });
+  });
+
+  it("goes out as an answer without the name it opens with, and as a post with it", () => {
+    const text = "@sam What did you find?";
+
+    expect(writtenFor({ ...reply, text })).toStrictEqual({
+      ok: true,
+      text: "What did you find?",
+    });
+    expect(writtenFor({ ...post, text })).toStrictEqual({
+      ok: true,
+      text: "sam What did you find?",
+    });
+    // The name is no part of an answer's length, and is not an answer alone.
+    expect(
+      act(worldAt("cafe"), { ...reply, text: `@sam ${"x".repeat(280)}` }, START)
+        .result.ok
+    ).toBeTruthy();
+    expect(
+      act(worldAt("cafe"), { ...reply, text: "@sam" }, START).result
+    ).toStrictEqual({
+      ok: false,
+      reason: "You got your phone out with nothing to write.",
     });
   });
 

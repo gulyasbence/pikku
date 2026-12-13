@@ -802,10 +802,14 @@ describe("an answer of Pikku's on X", () => {
   it("goes to the one who wrote, once, as an answer to their post", async () => {
     const x = pretendX();
 
+    // Written as an answer on X is, with the name of the one it is to first.
     const reply = {
-      text: "Hello, Sam. The tide is out.",
+      text: "@Sam Is the tide out where you are?",
       type: "reply",
     } as const;
+
+    // X says who an answer is to by itself, so the name does not go out.
+    const sent = "Is the tide out where you are?";
 
     const played = playing([
       { ...reply, to: "@Sam" },
@@ -840,7 +844,7 @@ describe("an answer of Pikku's on X", () => {
       { ok: false, reason: "Nothing from @sam is waiting for an answer." },
     ]);
     expect(x.posted).toStrictEqual([
-      { answers: "5001", id: "9001", text: reply.text },
+      { answers: "5001", id: "9001", text: sent },
     ]);
     expect(result.sent).toMatchObject([
       { handle: "sam", mention: "5001", post: "9001", status: "sent" },
@@ -850,7 +854,7 @@ describe("an answer of Pikku's on X", () => {
       {
         kind: "posted",
         link: "https://x.com/i/status/9001",
-        text: `Pikku answered @sam on X: “${reply.text}”`,
+        text: `Pikku answered @sam on X: “${sent}”`,
       },
     ]);
   });

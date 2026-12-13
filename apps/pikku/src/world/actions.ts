@@ -46,7 +46,7 @@ import { LETTER_MAX_LENGTH, tidyLetter } from "./letters.ts";
 import type { PlaceId } from "./map.ts";
 import { PLACES, findRoute, isPlaceId } from "./map.ts";
 import type { Written } from "./posts.ts";
-import { POST_MAX_WEIGHT, tidyHandle, tidyPost } from "./posts.ts";
+import { POST_MAX_WEIGHT, tidyHandle, tidyPost, tidyReply } from "./posts.ts";
 import type { AdvancedWorld, World, WorldEvent } from "./world.ts";
 import { advanceWorld } from "./world.ts";
 
@@ -670,6 +670,12 @@ const UNWRITTEN: Readonly<
   tag: "A post cannot carry a tag, which is a word with # or $ in front of it. Say it in plain words.",
 };
 
+/** What Pikku wrote for X as it would go out, or why it could not. */
+export const writtenFor = (
+  action: Extract<Action, { type: "post" | "reply" }>
+): Written =>
+  action.type === "reply" ? tidyReply(action.text) : tidyPost(action.text);
+
 /**
  * Has Pikku stop and get the phone out to write something for X: a post of
  * its own, or an answer to someone. It can be done anywhere, out at a
@@ -696,7 +702,7 @@ const startPost = (
     );
   }
 
-  const written = tidyPost(action.text);
+  const written = writtenFor(action);
 
   if (!written.ok) {
     return refuse(world, at, UNWRITTEN[written.why], muddle);

@@ -6,7 +6,7 @@ import type { Connection } from "agents";
 import OpenAI from "openai";
 
 import type { Action } from "../world/actions.ts";
-import { rouse } from "../world/actions.ts";
+import { rouse, writtenFor } from "../world/actions.ts";
 import { WRITE_SECONDS } from "../world/activities.ts";
 import type {
   AdminGifts,
@@ -72,7 +72,6 @@ import {
   REPLIES_PER_DAY,
   sameHandle,
   tidyHandle,
-  tidyPost,
 } from "../world/posts.ts";
 import type { ClockMessage, ViewerState } from "../world/viewer.ts";
 import { CLOCK_MESSAGE, VIEWER_EVENTS } from "../world/viewer.ts";
@@ -3582,7 +3581,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return;
     }
 
-    const written = tidyPost(done.action.text);
+    const written = writtenFor(done.action);
 
     const answers =
       done.action.type === "reply"

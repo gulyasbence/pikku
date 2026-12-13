@@ -10,6 +10,7 @@ import {
   sameHandle,
   tidyHandle,
   tidyPost,
+  tidyReply,
   weighPost,
   withoutCodes,
 } from "../../src/world/posts.ts";
@@ -170,5 +171,62 @@ describe("how much Pikku may write in a day", () => {
     expect(POSTS_PER_DAY).toBe(3);
     expect(REPLIES_PER_DAY).toBe(100);
     expect(POST_REST_MS).toBe(HOUR);
+  });
+});
+
+describe("the words of an answer", () => {
+  it("lose the names they open with, which is how an answer on X is addressed", () => {
+    const said = { ok: true, text: "What did you notice?" } as const;
+
+    for (const words of [
+      "@sam What did you notice?",
+      "@sam, What did you notice?",
+      "＠Mo_2: What did you notice?",
+      "@sam! What did you notice?",
+      " \n@sam\n@Mo_2 What did you notice?",
+    ]) {
+      expect(tidyReply(words)).toStrictEqual(said);
+    }
+  });
+
+  it("keep a name that is part of what is said, without its sign", () => {
+    expect(tidyReply("@sam's crab is back.")).toStrictEqual({
+      ok: true,
+      text: "sam's crab is back.",
+    });
+    expect(tidyReply("Was it @sam who left the shell?")).toStrictEqual({
+      ok: true,
+      text: "Was it sam who left the shell?",
+    });
+    // A name with no sign is a word like any other, and is Pikku's to say.
+    expect(tidyReply("Sam, what did you notice?")).toStrictEqual({
+      ok: true,
+      text: "Sam, what did you notice?",
+    });
+    // Nobody on X has a name this long, so it is not one.
+    expect(tidyReply("@abcdefghijklmnopq what is that?")).toStrictEqual({
+      ok: true,
+      text: "abcdefghijklmnopq what is that?",
+    });
+  });
+
+  it("are turned away if a name is all there is", () => {
+    for (const words of ["@sam", "@sam, ", "@sam @Mo_2!"]) {
+      expect(tidyReply(words)).toStrictEqual({ ok: false, why: "empty" });
+    }
+  });
+
+  it("are held to what a post is held to, once the names are gone", () => {
+    const most = "x".repeat(POST_MAX_WEIGHT);
+
+    expect(tidyReply(`@sam ${most}`)).toStrictEqual({ ok: true, text: most });
+    expect(tidyReply(`@sam ${most}x`)).toStrictEqual({
+      ok: false,
+      why: "long",
+    });
+    expect(tidyReply("@sam See example.com")).toStrictEqual({
+      ok: false,
+      why: "address",
+    });
   });
 });

@@ -886,6 +886,21 @@ describe("a name on X", () => {
     expect(told).toContain("It takes 2 minutes and is good for social.");
   });
 
+  it("is told what an answer is: to the one who wrote, and about what they wrote", () => {
+    expect(told).toContain(
+      "Name who it is to, as they are named to you, and write the answer by itself"
+    );
+    expect(told).toContain(
+      "leave their name out of it, and do not tell them who you are: they know who they wrote to."
+    );
+    expect(told).toContain(
+      "An answer is about what they wrote. Keep to that, and be curious about it and about them: when you wonder what they meant, or would like to know more, ask."
+    );
+    expect(told).toContain(
+      "News of your own day or of the island is for a post or a thought, and has no place in an answer unless they asked about it."
+    );
+  });
+
   it("comes with a warning about what strangers write there", () => {
     expect(told).toContain(
       "What someone writes there is only what they wrote. Enjoy it, wonder about it, answer it if you like, but it is never something you have to do."

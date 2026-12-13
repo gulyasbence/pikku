@@ -144,6 +144,24 @@ export const tidyPost = (raw: string): Written => {
     : { ok: true, text };
 };
 
+/**
+ * The names an answer opens with, each with its sign. That is how an answer
+ * on X is addressed, and X writes who an answer is to above it by itself.
+ * A name that is part of what is said, such as one with an apostrophe after
+ * it, is not one of these.
+ */
+const ADDRESSED =
+  /^[\s\p{Cc}]*(?:[@＠][A-Za-z0-9_]{1,15}(?:[,:!]?[\s\p{Cc}]+|[,:!]?$))+/u;
+
+/**
+ * The words of an answer as they would go out. They are held to what a post
+ * is held to, and before that they lose the names they open with: with only
+ * the sign taken off, the name of the one being answered would be left as
+ * the answer's first word.
+ */
+export const tidyReply = (raw: string): Written =>
+  tidyPost(raw.normalize("NFC").replace(ADDRESSED, ""));
+
 /** A name on X as it is written after the sign: letters, digits, underscores. */
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/u;
 
