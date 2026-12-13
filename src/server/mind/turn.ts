@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type {
   AgentSessionEvent,
   AgentSessionInputParam,
+  AgentSessionItem,
   TokenUsage,
 } from "openai/resources/beta/agents/agents";
 
@@ -171,6 +172,66 @@ export const withUsage = async (
   const usage = await usageOf(turns, { sessionId, turnId }, wait);
 
   return usage === null ? outcome : { ...outcome, usage };
+};
+
+/** What a turn produced: its answer, and what there was beside it. */
+export type Produced = Pick<TurnOutcome, "commentary" | "items" | "text">;
+
+/** The part of the client that lists what a session kept of a turn. */
+export interface ItemLister {
+  list: (
+    turnId: string,
+    params: { order: "asc"; session_id: string },
+    options?: { signal?: AbortSignal }
+  ) => AsyncIterable<AgentSessionItem>;
+}
+
+/**
+ * What a turn produced, read back from what its session kept of it, or null
+ * if that cannot be had. A turn's events are sent once, to whoever is
+ * listening, and a turn can end with its answer never having been among
+ * them. The session keeps what the turn produced all the same, so this is
+ * where to look for an answer the stream did not carry.
+ */
+export const producedBy = async (
+  items: ItemLister,
+  turn: { sessionId: string; turnId: string },
+  signal?: AbortSignal
+): Promise<Produced | null> => {
+  const produced: Produced = { commentary: null, items: {}, text: "" };
+
+  try {
+    const kept = items.list(
+      turn.turnId,
+      { order: "asc", session_id: turn.sessionId },
+      { signal }
+    );
+
+    for await (const item of kept) {
+      // The message that began the turn is kept with it, and is not its work.
+      const asked = item.type === "message" && item.role === "user";
+
+      if (!asked) {
+        produced.items[item.type] = (produced.items[item.type] ?? 0) + 1;
+      }
+
+      if (item.type === "message" && item.role === "assistant") {
+        const said = item.content
+          .map((part) => (part.type === "output_text" ? part.text : ""))
+          .join("");
+
+        if (item.phase === "commentary") {
+          produced.commentary = said;
+        } else {
+          produced.text = said;
+        }
+      }
+    }
+
+    return produced;
+  } catch {
+    return null;
+  }
 };
 
 interface Progress {

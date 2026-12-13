@@ -4,6 +4,7 @@ import type {
   AgentSession,
   AgentSessionEvent,
   AgentSessionInputParam,
+  AgentSessionItem,
   SessionTurnError,
 } from "openai/resources/beta/agents/agents";
 import type { EventStreamParams } from "openai/resources/beta/agents/sessions/events";
@@ -47,6 +48,13 @@ export interface Answer {
   text: string;
   /** Say it as commentary, and end the turn with no answer. */
   aside?: boolean;
+  /**
+   * Leave the answer off the stream. The session keeps it all the same, and
+   * gives it to whoever reads the turn back.
+   */
+  unsent?: boolean;
+  /** End the turn having produced nothing at all, which the real API can do. */
+  nothing?: boolean;
   /** Search the web first. */
   search?: boolean;
   /** Fail the turn with this error code instead of answering. */
@@ -147,6 +155,11 @@ export const event = (fields: Part<AgentSessionEvent>): AgentSessionEvent =>
   // type the real one has, and our code touches no other.
   fields as AgentSessionEvent;
 
+/** And so is what a session kept of a turn. */
+export const item = (fields: Part<AgentSessionItem>): AgentSessionItem =>
+  // SAFETY: as above. A pretend item has only the fields our code reads.
+  fields as AgentSessionItem;
+
 const wordsOf = (input: InputMessage): string =>
   input
     .flatMap((message) => message.content)
@@ -239,6 +252,13 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
   const keyed = new Map<string, string>();
   /** Usage that is not handed over until the turn has been read back. */
   const late = new Map<string, { reads: number; usage: unknown }>();
+  /** What each session kept of each turn, oldest first. */
+  const kept = new Map<string, AgentSessionItem[]>();
+
+  /** Keeps an item with its turn, as a session does whether or not it is sent. */
+  const keepItem = (turnId: string, fields: Part<AgentSessionItem>): void => {
+    kept.set(turnId, [...(kept.get(turnId) ?? []), item(fields)]);
+  };
 
   const find = (id: string): FakeSession => {
     const session = sessions.get(id);
@@ -310,19 +330,24 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
 
     const failed = answer.fail !== undefined;
 
-    if (!failed) {
-      yield event({
-        item: {
-          content: [{ text: answer.text, type: "output_text" }],
-          id: `msg_${turnId}`,
-          phase: answer.aside ? "commentary" : "final_answer",
-          role: "assistant",
-          status: "completed",
-          turn_id: turnId,
-          type: "message",
-        },
-        type: "agent.session.turn.item.done",
-      });
+    if (!failed && !answer.nothing) {
+      const said = {
+        content: [{ text: answer.text, type: "output_text" as const }],
+        id: `msg_${turnId}`,
+        phase: answer.aside
+          ? ("commentary" as const)
+          : ("final_answer" as const),
+        role: "assistant" as const,
+        status: "completed" as const,
+        turn_id: turnId,
+        type: "message" as const,
+      };
+
+      keepItem(turnId, said);
+
+      if (!answer.unsent) {
+        yield event({ item: said, type: "agent.session.turn.item.done" });
+      }
     }
 
     yield event({
@@ -362,6 +387,16 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     });
 
     turnsRun += 1;
+    // The message that began a turn is kept with it.
+    keepItem(turnId, {
+      content: message.flatMap((part) => part.content),
+      id: `in_${turnId}`,
+      phase: null,
+      role: "user",
+      status: "completed",
+      turn_id: turnId,
+      type: "message",
+    });
 
     yield event({
       turn: { id: turnId, subagent_id: null },
@@ -370,16 +405,16 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     });
 
     if (answer.search) {
-      yield event({
-        item: {
-          action: null,
-          id: `ws_${turnId}`,
-          status: "completed",
-          turn_id: turnId,
-          type: "web_search_call",
-        },
-        type: "agent.session.turn.item.done",
-      });
+      const searched = {
+        action: null,
+        id: `ws_${turnId}`,
+        status: "completed" as const,
+        turn_id: turnId,
+        type: "web_search_call" as const,
+      };
+
+      keepItem(turnId, searched);
+      yield event({ item: searched, type: "agent.session.turn.item.done" });
     }
 
     if (answer.call === undefined) {
@@ -586,6 +621,23 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
       return view(find(id));
     },
     turns: {
+      items: {
+        // What a session kept of a turn. A turn goes when its session does.
+        list: async function* list(
+          turnId: string,
+          _params?: { order?: "asc" | "desc"; session_id: string },
+          request?: RequestOptions
+        ) {
+          await Promise.resolve();
+          checkGoing(request);
+
+          if (!sessions.has(turnsOf.get(turnId) ?? "")) {
+            throw notFound(`turn ${turnId}`);
+          }
+
+          yield* kept.get(turnId) ?? [];
+        },
+      },
       retrieve: async (turnId: string) => {
         await Promise.resolve();
 

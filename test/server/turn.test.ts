@@ -1,16 +1,24 @@
 import { describe, expect, it } from "bun:test";
 
-import type { AgentSessionEvent } from "openai/resources/beta/agents/agents";
+import type {
+  AgentSessionEvent,
+  AgentSessionItem,
+} from "openai/resources/beta/agents/agents";
 
 import type {
+  ItemLister,
   Marks,
   ToolCall,
   ToolResult,
   TurnOutcome,
   TurnReader,
 } from "../../src/server/mind/turn.ts";
-import { followTurn, withUsage } from "../../src/server/mind/turn.ts";
-import { event, toAsync } from "../fake-agents-api.ts";
+import {
+  followTurn,
+  producedBy,
+  withUsage,
+} from "../../src/server/mind/turn.ts";
+import { event, item, toAsync } from "../fake-agents-api.ts";
 
 const TURN = "turn_1";
 
@@ -563,5 +571,135 @@ describe("a turn's usage", () => {
     };
 
     await expect(withUsage(turns, ENDED, QUICK)).resolves.toStrictEqual(ENDED);
+  });
+});
+
+const ASKED = item({
+  content: [{ text: "Day 3, 2:14 pm.", type: "input_text" }],
+  role: "user",
+  type: "message",
+});
+
+const said = (
+  text: string,
+  phase: "commentary" | "final_answer" | null
+): AgentSessionItem =>
+  item({
+    content: [{ text, type: "output_text" }],
+    phase,
+    role: "assistant",
+    type: "message",
+  });
+
+// Hands items over one at a time, as a list from the network would.
+const listed = async function* listed(
+  items: AgentSessionItem[]
+): AsyncGenerator<AgentSessionItem> {
+  await Promise.resolve();
+  yield* items;
+};
+
+/** A session that kept these items of a turn, and what it was asked for. */
+const listerOf = (items: AgentSessionItem[]) => {
+  const asked: {
+    order: string;
+    session: string;
+    signal: AbortSignal | undefined;
+    turnId: string;
+  }[] = [];
+
+  const lister: ItemLister = {
+    list: (turnId, params, options) => {
+      asked.push({
+        order: params.order,
+        session: params.session_id,
+        signal: options?.signal,
+        turnId,
+      });
+
+      return listed(items);
+    },
+  };
+
+  return { asked, lister };
+};
+
+const READ = { sessionId: "sess_1", turnId: TURN };
+
+describe("what a turn produced, read back from its session", () => {
+  it("has the answer the stream did not carry", async () => {
+    const { asked, lister } = listerOf([
+      ASKED,
+      item({ type: "reasoning" }),
+      said('{"thought":"Breakfast."}', "final_answer"),
+    ]);
+
+    const stop = new AbortController();
+    const produced = await producedBy(lister, READ, stop.signal);
+
+    expect(produced).toStrictEqual({
+      commentary: null,
+      items: { message: 1, reasoning: 1 },
+      text: '{"thought":"Breakfast."}',
+    });
+    expect(asked).toStrictEqual([
+      { order: "asc", session: "sess_1", signal: stop.signal, turnId: TURN },
+    ]);
+  });
+
+  it("tells commentary from the answer, and takes the last of each", async () => {
+    const { lister } = listerOf([
+      ASKED,
+      said("Looking about.", "commentary"),
+      said("Off to the patch!", "commentary"),
+      said("First.", null),
+      said("Second.", "final_answer"),
+    ]);
+
+    await expect(producedBy(lister, READ)).resolves.toStrictEqual({
+      commentary: "Off to the patch!",
+      items: { message: 4 },
+      text: "Second.",
+    });
+  });
+
+  it("is nothing at all for a turn that left only the message that began it", async () => {
+    const { lister } = listerOf([ASKED]);
+
+    await expect(producedBy(lister, READ)).resolves.toStrictEqual({
+      commentary: null,
+      items: {},
+      text: "",
+    });
+  });
+
+  it("passes over a picture in what was said, which has no words", async () => {
+    const { lister } = listerOf([
+      item({
+        content: [
+          { image_url: "data:image/png;base64,AA==", type: "input_image" },
+          { text: "Done.", type: "output_text" },
+        ],
+        phase: "final_answer",
+        role: "assistant",
+        type: "message",
+      }),
+    ]);
+
+    const produced = await producedBy(lister, READ);
+
+    expect(produced?.text).toBe("Done.");
+  });
+
+  it("cannot be had if the turn cannot be read", async () => {
+    const gone: ItemLister = {
+      list: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new Error("Gone.")),
+        }),
+      }),
+    };
+
+    await expect(producedBy(gone, READ)).resolves.toBeNull();
   });
 });

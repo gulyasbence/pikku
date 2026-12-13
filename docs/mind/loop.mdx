@@ -63,7 +63,7 @@ The same is true of every other line a model writes that is shown to anyone: a m
 
 ## Spending has a ceiling
 
-What each turn costs is logged, worked out from the tokens it used and the model's price.
+What each turn costs is logged, worked out from the tokens it used and the model's price. A turn that had to [ask the model twice](/docs/mind/turns#from-answer-to-island) is logged with what both askings cost.
 
 - **A daily limit.** Once the day's total reaches `DAILY_BUDGET_DOLLARS`, Pikku goes to bed and sleeps until the first waking after the next spending day begins. Money is real, so its day is a real one: midnight to midnight UTC, however fast the island's clock is running.
 - **A limit on every session.** Each session the server opens carries a spending limit of its own, enforced by the API: a dollar for the mind's session, fifty cents for a night's remembering, twenty-five cents for making a thing, ten cents for a look at the web and five cents for judging a gift. A session normally spends a small fraction of its limit.

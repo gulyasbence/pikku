@@ -28,8 +28,14 @@ import type { Act, Mind, Settled, Spend, Turn } from "./mind.ts";
 import { TurnError } from "./mind.ts";
 import type { Moderate } from "./moderation.ts";
 import type { Observation } from "./observation.ts";
-import type { Marks, ToolReply, ToolResult, TurnOutcome } from "./turn.ts";
-import { followTurn, usageOf } from "./turn.ts";
+import type {
+  Marks,
+  Produced,
+  ToolReply,
+  ToolResult,
+  TurnOutcome,
+} from "./turn.ts";
+import { followTurn, producedBy, usageOf } from "./turn.ts";
 
 /**
  * Pikku's mind as a long session on OpenAI's Agents API. Each heartbeat is one
@@ -194,25 +200,31 @@ const NOT_FOUND = 404;
 /** How much of an answer that could not be read to quote in the log. */
 const QUOTED_CHARACTERS = 200;
 
+/** How many items of each type a turn produced, in words. */
+const countOf = (items: Produced["items"]): string => {
+  const counts = Object.entries(items)
+    .map(([type, count]) => `${count} ${type}`)
+    .join(", ");
+
+  return counts === "" ? "nothing" : counts;
+};
+
+/** Whether a turn ran to its end and left no answer. */
+const isUnanswered = (outcome: TurnOutcome): boolean =>
+  outcome.status === "completed" && outcome.text.trim() === "";
+
 /**
  * Why a turn's answer could not be used, with what there was of it. A turn
  * can end with no answer at all, and then there is nothing to quote, so it
  * says what the turn produced in its place: how many items of each type,
  * and the last thing the agent said while it worked, if it said anything.
  */
-export const unreadable = (
-  reason: string,
-  outcome: Pick<TurnOutcome, "commentary" | "items" | "text">
-): string => {
+export const unreadable = (reason: string, outcome: Produced): string => {
   if (outcome.text.trim() !== "") {
     return `${reason} It was: ${outcome.text.slice(0, QUOTED_CHARACTERS)}`;
   }
 
-  const items = Object.entries(outcome.items)
-    .map(([type, count]) => `${count} ${type}`)
-    .join(", ");
-
-  const produced = `The turn ended with no answer. It produced: ${items === "" ? "nothing" : items}.`;
+  const produced = `The turn ended with no answer. It produced: ${countOf(outcome.items)}.`;
 
   return outcome.commentary === null
     ? produced
@@ -505,6 +517,7 @@ const WAITS = {
   listening: "the session's events to open",
   move: "its move to be checked and made",
   opening: "a new session to open",
+  record: "the turn to be read back",
   sending: "its message to be taken",
 } as const;
 
@@ -834,16 +847,19 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
         : { stale: true, today }
     );
 
-    /** The turn this message started, once the session has said which. */
-    let begun: string | null = null;
+    /** The turns this message has started, in the order they began. */
+    const begun: string[] = [];
 
-    /** This turn's own cost, to be asked for later. */
+    /**
+     * This heartbeat's own costs, to be asked for later. A heartbeat that
+     * had to ask twice owes for both of its turns.
+     */
     const own = (): Owed[] => {
       const { sessionId } = state;
 
-      return sessionId === null || begun === null
+      return sessionId === null
         ? []
-        : [{ heartbeat, sessionId, turnId: begun }];
+        : begun.map((turnId) => ({ heartbeat, sessionId, turnId }));
     };
 
     /** Finishes the bookkeeping for a turn, however it went. */
@@ -883,24 +899,79 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
       // is known to have started. Kept at once, it is still owed if the turn
       // is cut short, or the server restarts before the turn is over.
       onTurn: (id) => {
-        begun = id;
-        keep({ owed: [...state.owed, ...own()] });
+        begun.push(id);
+        keep({ owed: [...state.owed, ...own().slice(-1)] });
       },
       waitFor: (what) => {
         wait.on = what;
       },
     };
 
+    /** What the first asking produced, if there had to be a second. */
+    let first: string | null = null;
+
+    /** A reason the turn went wrong, with word of an earlier asking. */
+    const why = (reason: string): string =>
+      first === null
+        ? reason
+        : `${reason} That was the second time of asking. The first ended with no answer, and produced: ${first}.`;
+
+    /**
+     * Asks for this turn's answer. Now and then a turn ends with none on
+     * its stream, and no other item either, and the one such turn whose
+     * usage was looked at had been billed for the tokens of an answer. So
+     * what the session kept of the turn is read back, and the answer taken
+     * from there if it is there. If it is not, the turn is over and the
+     * session idle, and the same message is sent once more.
+     */
+    const ask = async (): Promise<TurnOutcome> => {
+      const told = await runTurn(agent, state.sessionId, text, signal, started);
+
+      if (!isUnanswered(told) || told.turnId === null) {
+        return told;
+      }
+
+      wait.on = WAITS.record;
+
+      const kept = await producedBy(
+        api.turns.items,
+        { sessionId: told.sessionId, turnId: told.turnId },
+        signal
+      );
+
+      const outcome = kept === null ? told : { ...told, ...kept };
+
+      if (!isUnanswered(outcome)) {
+        log(
+          `Turn ${heartbeat}'s answer was not on the stream, and was read back from its session.`
+        );
+
+        return outcome;
+      }
+
+      first = countOf(outcome.items);
+      log(
+        `Turn ${heartbeat} ended with no answer, having produced ${first}, and was asked again.`
+      );
+
+      return await runTurn(agent, outcome.sessionId, text, signal, {
+        ...started,
+        waitFor: (what) => {
+          wait.on = `${what}, asked a second time`;
+        },
+      });
+    };
+
     /** Ends a turn that went wrong, with its bookkeeping done. */
     const stop = async (reason: string): Promise<never> => {
       await close();
-      throw new TurnError(reason, null, passOn());
+      throw new TurnError(why(reason), null, passOn());
     };
 
     let outcome: TurnOutcome | null = null;
 
     try {
-      outcome = await runTurn(agent, state.sessionId, text, signal, started);
+      outcome = await ask();
     } catch (error) {
       return await stop(describeError(error));
     }

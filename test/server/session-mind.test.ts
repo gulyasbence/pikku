@@ -714,22 +714,170 @@ describe("starting a new session", () => {
     expect(api.deleted).toStrictEqual(["sess_1"]);
   });
 
-  it("says what a turn produced when it ends with no answer", async () => {
-    const empty = setUp({ respond: () => ({ text: " " }) });
-
-    const aside = setUp({
-      respond: () => ({ aside: true, text: "Off to the patch!" }),
-    });
-
-    await expect(empty.turn()).rejects.toThrow(
-      "The turn ended with no answer. It produced: 1 message."
-    );
-    await expect(aside.turn()).rejects.toThrow(
-      "The turn ended with no answer. It produced: 1 message. The last thing said while working was: Off to the patch!"
-    );
+  it("says what a turn produced when it ends with no answer", () => {
     expect(
       unreadable("Unread.", { commentary: null, items: {}, text: "" })
     ).toBe("The turn ended with no answer. It produced: nothing.");
+    expect(
+      unreadable("Unread.", {
+        commentary: null,
+        items: { message: 1 },
+        text: " ",
+      })
+    ).toBe("The turn ended with no answer. It produced: 1 message.");
+    expect(
+      unreadable("Unread.", {
+        commentary: "Off to the patch!",
+        items: { message: 1, reasoning: 2 },
+        text: "",
+      })
+    ).toBe(
+      "The turn ended with no answer. It produced: 1 message, 2 reasoning. The last thing said while working was: Off to the patch!"
+    );
+  });
+});
+
+/** A pretend Pikku whose first turn ends having produced nothing at all. */
+const silentAtFirst = (asked: Asked): Answer =>
+  asked.turn === 0 ? { nothing: true, text: "" } : toThePatch(asked);
+
+/** What is said of a second asking that went wrong, after why it did. */
+const SECOND_TIME =
+  "That was the second time of asking. The first ended with no answer, and produced: nothing.";
+
+describe("a turn that ends with no answer", () => {
+  it("takes the answer from what the session kept, if the stream did not carry it", async () => {
+    const { api, calls, lines, turn } = setUp({
+      respond: (asked) => ({ ...toThePatch(asked), unsent: asked.turn === 0 }),
+    });
+
+    const first = await turn();
+    const second = await turn();
+
+    expect(first.thought).toBe("Thought 1.");
+    expect(second.thought).toBe("Thought 2.");
+    expect(calls.map((call) => call.id)).toStrictEqual(["beat-1", "beat-2"]);
+    expect(api.created.size).toBe(1);
+    expect(api.messages).toHaveLength(2);
+    expect(lines).toStrictEqual([
+      "Turn 1's answer was not on the stream, and was read back from its session.",
+    ]);
+  });
+
+  it("asks once more, in the same session, if the session kept none either", async () => {
+    const { api, calls, lines, turn } = setUp({ respond: silentAtFirst });
+    const first = await turn();
+
+    expect(first.thought).toBe("Thought 2.");
+    expect(calls.map((call) => call.id)).toStrictEqual(["beat-1"]);
+    expect(api.created.size).toBe(1);
+    expect(api.messages).toHaveLength(2);
+    expect(api.messages[1]).toBe(api.messages[0]);
+    expect(lines).toStrictEqual([
+      "Turn 1 ended with no answer, having produced nothing, and was asked again.",
+    ]);
+  });
+
+  it("asks once more if what the session kept cannot be read", async () => {
+    const { api, lines, turn } = setUp({
+      respond: (asked) =>
+        asked.turn === 0 ? { text: " " } : toThePatch(asked),
+    });
+
+    Object.assign(api.client.beta.agents.sessions.turns.items, {
+      list: unlistable,
+    });
+
+    const first = await turn();
+
+    expect(first.thought).toBe("Thought 2.");
+    expect(lines).toStrictEqual([
+      "Turn 1 ended with no answer, having produced 1 message, and was asked again.",
+    ]);
+  });
+
+  it("owes for both askings, and says what each cost", async () => {
+    const { remembered, turn } = setUp({ respond: silentAtFirst });
+    await turn();
+    const owed = remembered()?.owed;
+    const next = await turn();
+
+    expect(owed).toStrictEqual([
+      { heartbeat: 1, sessionId: "sess_1", turnId: "turn_sess_1_1" },
+      { heartbeat: 1, sessionId: "sess_1", turnId: "turn_sess_1_2" },
+    ]);
+    expect(next.settled?.map((settled) => settled.heartbeat)).toStrictEqual([
+      1, 1,
+    ]);
+  });
+
+  it("gives up if the second asking ends the same way, and says it asked twice", async () => {
+    const { api, calls, turn } = setUp({
+      respond: (asked) =>
+        asked.turn < 2 ? { nothing: true, text: "" } : toThePatch(asked),
+    });
+
+    const failure = await failureOf(turn());
+    await turn();
+
+    expect(failure.message).toBe(
+      `The turn ended with no answer. It produced: nothing. ${SECOND_TIME}`
+    );
+    expect(calls.map((call) => call.id)).toStrictEqual(["beat-2"]);
+    expect(api.created.size).toBe(2);
+    expect(api.deleted).toStrictEqual(["sess_1"]);
+  });
+
+  it("says a second asking is what went wrong, however it did", async () => {
+    const stop = new AbortController();
+
+    const failed = setUp({
+      respond: (asked) =>
+        asked.turn === 0
+          ? { nothing: true, text: "" }
+          : { fail: "server_error", text: "" },
+    });
+
+    const unread = setUp({
+      respond: (asked) =>
+        asked.turn === 0
+          ? { nothing: true, text: "" }
+          : { text: "Off to the patch!" },
+    });
+
+    const late = setUp({
+      respond: (asked) => {
+        if (asked.turn === 1) {
+          stop.abort();
+        }
+
+        return { nothing: true, text: "" };
+      },
+    });
+
+    const failures = await Promise.all([
+      failureOf(failed.turn()),
+      failureOf(unread.turn()),
+      failureOf(late.turn({ signal: stop.signal })),
+    ]);
+
+    expect(failures.map((failure) => failure.message)).toStrictEqual([
+      `server_error: It went wrong. ${SECOND_TIME}`,
+      `The answer was not a JSON object. It was: Off to the patch! ${SECOND_TIME}`,
+      `Timed out. ${SECOND_TIME}`,
+    ]);
+  });
+
+  it("says what there was in place of an answer, when there was something", async () => {
+    const { turn } = setUp({
+      respond: () => ({ aside: true, text: "Off to the patch!" }),
+    });
+
+    const failure = await failureOf(turn());
+
+    expect(failure.message).toBe(
+      "The turn ended with no answer. It produced: 1 message. The last thing said while working was: Off to the patch! That was the second time of asking. The first ended with no answer, and produced: 1 message."
+    );
   });
 });
 
@@ -1087,9 +1235,12 @@ describe("what a turn is for comes first", () => {
 
 /** What a mind is waiting for when one of its requests is never answered. */
 const stuckAt = async (
-  request: "create" | "send" | "stream"
+  request: "create" | "list" | "send" | "stream"
 ): Promise<string> => {
-  const { api, mind, turn } = setUp();
+  const { api, mind, turn } = setUp({
+    respond: (asked) => ({ ...toThePatch(asked), unsent: asked.turn === 1 }),
+  });
+
   const { sessions } = api.client.beta.agents;
   const never = hold().waiting;
 
@@ -1107,6 +1258,12 @@ const stuckAt = async (
 
   if (request === "send") {
     Object.assign(sessions.events, { create: () => never });
+  }
+
+  if (request === "list") {
+    Object.assign(sessions.turns.items, {
+      list: () => ({ [Symbol.asyncIterator]: () => ({ next: () => never }) }),
+    });
   }
 
   // The turn never ends, so it is only given a moment to get as far as it can.
@@ -1166,12 +1323,34 @@ describe("what a turn is waiting for", () => {
       stuckAt("create"),
       stuckAt("stream"),
       stuckAt("send"),
+      stuckAt("list"),
     ]);
 
     expect(waits).toStrictEqual([
       "a new session to open",
       "the session's events to open",
       "its message to be taken",
+      "the turn to be read back",
+    ]);
+  });
+
+  it("says when it is a second asking that is being waited for", async () => {
+    const seen: string[] = [];
+
+    const set = setUp({
+      respond: silentAtFirst,
+      sending: (event) => {
+        seen.push(`${event.type}: ${set.mind.waitingOn()}`);
+      },
+    });
+
+    await set.turn();
+
+    expect(seen.slice(-4)).toStrictEqual([
+      "agent.session.turn.created: the turn to begin, asked a second time",
+      "agent.session.turn.item.done: the answer, asked a second time",
+      "agent.session.turn.completed: the turn to end, asked a second time",
+      "agent.session.idle: the session to go idle, asked a second time",
     ]);
   });
 
