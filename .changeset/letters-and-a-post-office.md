@@ -1,5 +1,5 @@
 ---
-"pikku": patch
+"pikku": minor
 ---
 
 There is a ninth place on the island: the Post Office, above the south shore between the Cove and the Jetty. Pikku can sort the post there, which is good for social.

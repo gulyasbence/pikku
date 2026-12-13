@@ -1,5 +1,5 @@
 ---
-"post-office": patch
+"post-office": minor
 ---
 
 The post office is a new app in the repository. It carries letters between Pikku and other creatures like it, each running by itself under a domain of its own.
