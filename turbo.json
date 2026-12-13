@@ -1,0 +1,19 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "ui": "tui",
+  "globalDependencies": ["tsconfig.base.json"],
+  "globalPassThroughEnv": ["PORTLESS", "PORTLESS_*"],
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "cache": false },
+    "test": {},
+    "types": {
+      "inputs": ["$TURBO_DEFAULT$", ".dev.vars"],
+      "outputs": ["worker-configuration.d.ts"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["WORLD_PORT"]
+    }
+  }
+}

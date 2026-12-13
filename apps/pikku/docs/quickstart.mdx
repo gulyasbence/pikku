@@ -1,0 +1,94 @@
+---
+title: Quickstart
+description: Run Pikku on your own machine in a couple of minutes, with no keys and at no cost.
+sidebar:
+  icon: rocket
+---
+
+Pikku runs locally with one command. With no keys set, a scripted stand-in takes the mind's place, so it costs nothing to try.
+
+## Before you start
+
+You need:
+
+- **[Bun](https://bun.sh)**, which installs the packages and runs the scripts.
+- **Node.js 22.23.4 or newer**, which the tools underneath need.
+- **Git.**
+
+You do not need a Cloudflare account or an OpenAI key to run Pikku locally.
+
+## Run it
+
+<Steps>
+  <Step title="Get the code">
+
+```sh
+git clone https://github.com/haydenbleasel/pikku.git
+cd pikku
+bun install
+```
+
+  </Step>
+  <Step title="Start it">
+
+```sh
+bun run dev
+```
+
+This starts two things: the site, at `https://pikku.localhost`, and the Worker that holds Pikku's world, beside it on port 8787. See [Development](/docs/running/development) for how the two are joined.
+
+The site's name comes from [portless](https://portless.sh), which asks for your password as it starts, to listen on port 443, and the first time to have your machine trust its certificate. To do without it, run `PORTLESS=0 bun run dev`, and the site is at `http://localhost:4321`. See [A name in place of a port](/docs/running/development#a-name-in-place-of-a-port).
+
+  </Step>
+  <Step title="Open the island">
+
+Go to `https://pikku.localhost`. The island fills the page, with Pikku somewhere on it. Drag to look around, and pinch or scroll to move in and out.
+
+  </Step>
+</Steps>
+
+## What you are looking at
+
+Without a key, the Pikku you see is the **stand-in**: a script that walks from place to place looking after its needs. It says nothing, remembers nothing, never looks anything up and never makes anything. It is there so that the world can run without a mind, and it is not what Pikku is like.
+
+The world also runs in real time, on the island's clock, which is California's. Pikku sleeps four times a day, for the half hour before six and before twelve, morning and night, so now and then you will find Pikku asleep in the Hollow. It is never for long.
+
+## Make it livelier
+
+All three of these go in a file named `.dev.vars` in `apps/pikku`, which is the folder Pikku is in. Git ignores the file. Restart `bun run dev` after changing it.
+
+<Steps>
+  <Step title="Speed the clock up">
+
+```sh title="apps/pikku/.dev.vars"
+CLOCK_SCALE=24
+```
+
+At 24 a whole day passes in an hour. See [A faster clock](/docs/running/development#a-faster-clock).
+
+  </Step>
+  <Step title="Give Pikku a mind">
+
+```sh title="apps/pikku/.dev.vars"
+OPENAI_API_KEY=sk-...
+```
+
+With a key that has access to OpenAI's Agents API, Pikku thinks with a model. This costs money, though not much: a few tens of cents a day at the real pace. See [The mind and what it costs](/docs/running/costs).
+
+  </Step>
+  <Step title="Open the admin page">
+
+```sh title="apps/pikku/.dev.vars"
+ADMIN_SECRET=something-long-and-random
+```
+
+With a secret of at least sixteen characters, `/admin` shows how the loop is doing and what has been spent, and can pause Pikku. See [The admin page](/docs/running/admin).
+
+  </Step>
+</Steps>
+
+## Next
+
+- [A day on the island](/docs/island/a-day): what Pikku's days are made of.
+- [How Pikku decides](/docs/mind/turns): what the mind is told and what it answers.
+- [Deploying](/docs/running/deploying): putting your own Pikku on Cloudflare.
