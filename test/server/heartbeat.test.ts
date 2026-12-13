@@ -1071,6 +1071,19 @@ describe("a turn that takes too long", () => {
     expect(next.loop.thought).toBeNull();
   });
 
+  it("says what the mind was waiting for, if the mind can say", async () => {
+    const { world, loop } = fresh();
+    const { mind } = slow(200);
+    const waiting: Mind = { ...mind, waitingOn: () => "the answer" };
+    const signal = AbortSignal.timeout(10);
+    const next = await beat(world, loop, waiting, START, { signal });
+
+    expect(next.turn).toMatchObject({
+      error: "The turn took too long. It was waiting for the answer.",
+      ok: false,
+    });
+  });
+
   it("ignores whatever the mind does afterwards", async () => {
     const { world, loop } = fresh();
     const { progress, steps } = remembering();

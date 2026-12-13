@@ -87,6 +87,8 @@ export interface FollowOptions {
   onSession?: (sessionId: string) => void;
   /** Told the turn's ID as soon as it is known. */
   onTurn?: (turnId: string) => void;
+  /** Told of each mark as the turn reaches it. */
+  onMark?: (mark: keyof Marks) => void;
   /** Milliseconds since the turn was sent. */
   elapsed: () => number;
 }
@@ -204,6 +206,16 @@ const finish = (progress: Progress, status: TurnStatus): TurnOutcome => {
   };
 };
 
+/** Notes that the turn has reached a mark, and tells whoever asked to know. */
+const reach = (
+  progress: Progress,
+  options: FollowOptions,
+  mark: keyof Marks
+): void => {
+  progress.marks[mark] = options.elapsed();
+  options.onMark?.(mark);
+};
+
 const answer = async (
   progress: Progress,
   options: FollowOptions,
@@ -220,7 +232,10 @@ const answer = async (
   }
 
   progress.answered.add(call.callId);
-  progress.marks.firstCall ??= options.elapsed();
+
+  if (progress.marks.firstCall === null) {
+    reach(progress, options, "firstCall");
+  }
 
   const reply = await options.onCall(call);
   await options.reply(progress.sessionId, {
@@ -266,7 +281,7 @@ const noteItem = (
   }
 
   progress.text = said;
-  progress.marks.answer = options.elapsed();
+  reach(progress, options, "answer");
 };
 
 type EndEvent = Extract<
@@ -298,7 +313,7 @@ const noteEnd = (
   progress.status = STATUSES[event.type];
   progress.usage = toUsage(event.usage ?? event.turn.usage);
   progress.error = error === null ? null : `${error.code}: ${error.message}`;
-  progress.marks.ended = options.elapsed();
+  reach(progress, options, "ended");
 };
 
 type CallSource =
@@ -349,7 +364,7 @@ const stepTurn = async (
     case "agent.session.turn.created": {
       if (progress.turnId === null && event.turn.subagent_id === null) {
         progress.turnId = event.turn_id;
-        progress.marks.created = options.elapsed();
+        reach(progress, options, "created");
         options.onTurn?.(event.turn_id);
       }
 
@@ -407,7 +422,7 @@ const stepSession = (
         return null;
       }
 
-      progress.marks.idle = options.elapsed();
+      reach(progress, options, "idle");
 
       return finish(progress, progress.status);
     }

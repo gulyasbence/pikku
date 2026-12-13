@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { APIError, APIUserAbortError } from "openai";
 
@@ -60,6 +61,12 @@ interface TurnOptions {
   result?: ActionResult;
   /** Something that happens just as Pikku's move is made. */
   onAct?: () => void;
+  /**
+   * Do not wait for the old session to be cleared away once the turn is
+   * over. Every other turn here waits, so that what was removed can be
+   * looked at as soon as the turn is.
+   */
+  uncleared?: boolean;
 }
 
 /** A mind on a pretend API, with what it remembers kept where it can be seen. */
@@ -106,23 +113,29 @@ const setUp = (
     beats = options.heartbeat ?? beats + 1;
     const at = START + (options.day ?? 0) * DAY_MS + beats * SECOND;
 
-    return await mind.takeTurn(
-      {
-        ...observe(world, at, beats, options.news ?? []),
-        found: options.found ?? [],
-        known: options.known ?? [],
-        lasting: options.lasting ?? [],
-        wonders: options.wonders ?? [],
-        x: options.x ?? null,
-      },
-      (call) => {
-        calls.push(call);
-        options.onAct?.();
+    try {
+      return await mind.takeTurn(
+        {
+          ...observe(world, at, beats, options.news ?? []),
+          found: options.found ?? [],
+          known: options.known ?? [],
+          lasting: options.lasting ?? [],
+          wonders: options.wonders ?? [],
+          x: options.x ?? null,
+        },
+        (call) => {
+          calls.push(call);
+          options.onAct?.();
 
-        return options.result ?? WORKED;
-      },
-      options.signal
-    );
+          return options.result ?? WORKED;
+        },
+        options.signal
+      );
+    } finally {
+      if (!options.uncleared) {
+        await mind.cleared();
+      }
+    }
   };
 
   /** Changes what the mind remembers, as if it had come to remember it. */
@@ -146,6 +159,7 @@ const setUp = (
     become,
     calls,
     lines,
+    mind,
     remembered: () => state,
     signIn,
     turn,
@@ -205,6 +219,35 @@ const unreachable = (): Promise<never> =>
 const unlistable = (): AsyncIterable<never> => ({
   [Symbol.asyncIterator]: () => ({ next: unreachable }),
 });
+
+/** Something a request waits for until it is let go, if it ever is. */
+const hold = () => {
+  const gate = new AbortController();
+
+  // oxlint-disable-next-line promise/avoid-new -- a signal has no promise of its own.
+  const waiting = new Promise<void>((resolve) => {
+    gate.signal.addEventListener(
+      "abort",
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+  });
+
+  return {
+    release: (): void => {
+      gate.abort();
+    },
+    waiting,
+  };
+};
+
+/**
+ * Long enough for everything that can go on without the network to have
+ * done so. The pretend API answers without waiting for anything.
+ */
+const moment = (): Promise<void> => sleep(0);
 
 /**
  * Does some work with the console's warnings kept, not printed. The console
@@ -772,6 +815,37 @@ describe("a turn that fails", () => {
     expect(remembered()?.unheard).toStrictEqual([]);
   });
 
+  it("owes for a turn from the moment it begins, and once however it ends", async () => {
+    const during: SessionState["owed"][] = [];
+
+    const set = setUp({
+      sending: (event) => {
+        if (event.type === "agent.session.turn.item.done") {
+          during.push(set.remembered()?.owed ?? []);
+        }
+      },
+    });
+
+    await set.turn();
+
+    const owed = [
+      { heartbeat: 1, sessionId: "sess_1", turnId: "turn_sess_1_1" },
+    ];
+
+    expect(during).toStrictEqual([owed]);
+    expect(set.remembered()?.owed).toStrictEqual(owed);
+  });
+
+  it("owes nothing for a turn whose session never opened", async () => {
+    const { api, remembered, turn } = setUp();
+    Object.assign(api.client.beta.agents.sessions, { create: unreachable });
+
+    await expect(turn()).rejects.toThrow("Error: No route.");
+
+    expect(remembered()?.owed).toStrictEqual([]);
+    expect(remembered()?.sessionId).toBeNull();
+  });
+
   it("still owes the cost of a turn cut short once it had begun", async () => {
     const stop = new AbortController();
     const { remembered, turn } = setUp({ respond: cutShort(stop) });
@@ -941,5 +1015,200 @@ describe("why a request went wrong", () => {
 
   it("is whatever was thrown, if that was not an error at all", () => {
     expect(describeError("Out of paper.")).toBe("Out of paper.");
+  });
+});
+
+describe("what a turn is for comes first", () => {
+  it("makes Pikku's move without waiting to hear what earlier turns cost", async () => {
+    const { api, calls, mind, turn } = setUp();
+    await turn();
+    const held = hold();
+    const { turns } = api.client.beta.agents.sessions;
+    const retrieve = turns.retrieve.bind(turns);
+
+    Object.assign(turns, {
+      retrieve: async (...asked: Parameters<typeof retrieve>) => {
+        await held.waiting;
+
+        return await retrieve(...asked);
+      },
+    });
+
+    const second = turn();
+    await moment();
+    const moved = calls.map((call) => call.id);
+    const waiting = mind.waitingOn();
+    held.release();
+    const done = await second;
+
+    expect(moved).toStrictEqual(["beat-1", "beat-2"]);
+    expect(waiting).toBe("the cost of earlier turns");
+    expect(done.settled?.map((settled) => settled.heartbeat)).toStrictEqual([
+      1,
+    ]);
+  });
+
+  it("does not wait for the old session to be cleared away, and nor does the turn after", async () => {
+    const { api, mind, turn } = setUp();
+    await turn();
+    const held = hold();
+
+    Object.assign(api.client.beta.agents.sessions, {
+      delete: () => held.waiting,
+    });
+
+    const next = await turn({ day: 1, uncleared: true });
+    const after = await turn({ day: 1, uncleared: true });
+    const open = api.open();
+    held.release();
+    await mind.cleared();
+
+    expect(next.thought).toBe("Thought 2.");
+    expect(after.thought).toBe("Thought 3.");
+    expect(open).toStrictEqual(["sess_1", "sess_2"]);
+    expect(api.created.size).toBe(2);
+  });
+
+  it("still keeps the costs it has read if Pikku's move goes wrong", async () => {
+    const { mind, remembered } = setUp();
+    const observation = observe(createWorld(1, START), START + SECOND, 1, []);
+
+    await expect(
+      mind.takeTurn(observation, () => {
+        throw new Error("The ground gave way.");
+      })
+    ).rejects.toThrow("The ground gave way.");
+
+    expect(remembered()?.owed).toStrictEqual([
+      { heartbeat: 1, sessionId: "sess_1", turnId: "turn_sess_1_1" },
+    ]);
+  });
+});
+
+/** What a mind is waiting for when one of its requests is never answered. */
+const stuckAt = async (
+  request: "create" | "send" | "stream"
+): Promise<string> => {
+  const { api, mind, turn } = setUp();
+  const { sessions } = api.client.beta.agents;
+  const never = hold().waiting;
+
+  if (request !== "create") {
+    await turn();
+  }
+
+  if (request === "create") {
+    Object.assign(sessions, { create: () => never });
+  }
+
+  if (request === "stream") {
+    Object.assign(sessions.events, { stream: () => never });
+  }
+
+  if (request === "send") {
+    Object.assign(sessions.events, { create: () => never });
+  }
+
+  // The turn never ends, so it is only given a moment to get as far as it can.
+  await Promise.race([turn(), moment()]);
+
+  return mind.waitingOn();
+};
+
+describe("what a turn is waiting for", () => {
+  it("is each thing in its turn, from the session opening to Pikku's move", async () => {
+    const seen: string[] = [];
+
+    const set = setUp({
+      sending: (event) => {
+        seen.push(`${event.type}: ${set.mind.waitingOn()}`);
+      },
+    });
+
+    await set.turn({
+      onAct: () => {
+        seen.push(`the move: ${set.mind.waitingOn()}`);
+      },
+    });
+
+    expect(seen).toStrictEqual([
+      "agent.session.created: the turn to begin",
+      "agent.session.turn.created: the turn to begin",
+      "agent.session.turn.item.done: the answer",
+      "agent.session.turn.completed: the turn to end",
+      "agent.session.idle: the session to go idle",
+      "the move: its move to be checked and made",
+    ]);
+    expect(set.mind.waitingOn()).toBe("the cost of earlier turns");
+  });
+
+  it("is still the answer once a tool the model reached for has been turned down", async () => {
+    const seen: string[] = [];
+
+    const set = setUp({
+      respond: reaching,
+      sending: (event) => {
+        seen.push(`${event.type}: ${set.mind.waitingOn()}`);
+      },
+    });
+
+    await set.turn();
+
+    expect(seen.slice(2, 5)).toStrictEqual([
+      "agent.session.turn.item.added: the answer",
+      "agent.session.requires_action: the answer",
+      "agent.session.turn.item.done: the answer",
+    ]);
+  });
+
+  it("is a request that has not been answered, whichever it is", async () => {
+    const waits = await Promise.all([
+      stuckAt("create"),
+      stuckAt("stream"),
+      stuckAt("send"),
+    ]);
+
+    expect(waits).toStrictEqual([
+      "a new session to open",
+      "the session's events to open",
+      "its message to be taken",
+    ]);
+  });
+
+  it("is the turn before it, for a turn asked for while that one is still going", async () => {
+    const { api, mind, turn } = setUp();
+    const never = hold().waiting;
+    Object.assign(api.client.beta.agents.sessions, { create: () => never });
+    const first = turn();
+    await moment();
+    const second = turn();
+    const waiting = mind.waitingOn();
+
+    expect(waiting).toBe("the turn before it to finish");
+    expect(await Promise.race([first, second, moment()])).toBeUndefined();
+  });
+
+  it("is the move, for a choice made before a restart", async () => {
+    const seen: string[] = [];
+
+    const set = setUp(
+      {},
+      {
+        decided: {
+          action: { place: "cove", type: "go_to" },
+          heartbeat: 7,
+          thought: null,
+        },
+      }
+    );
+
+    await set.turn({
+      heartbeat: 7,
+      onAct: () => {
+        seen.push(set.mind.waitingOn());
+      },
+    });
+
+    expect(seen).toStrictEqual(["its move to be checked and made"]);
   });
 });

@@ -293,12 +293,25 @@ const shownThought = async (
 const describe = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
 
-/** Rejects once the signal aborts, and never does anything else. */
-const whenAborted = (signal: AbortSignal): Promise<never> =>
+/** What is kept of a turn that ran out of time. */
+const TOO_LONG = "The turn took too long.";
+
+/**
+ * Rejects once the signal aborts, and never does anything else. A mind that
+ * can say what it was waiting for at that moment is asked, so that a turn
+ * that ran out of time says where the time went.
+ */
+const whenAborted = (signal: AbortSignal, mind: Mind): Promise<never> =>
   // oxlint-disable-next-line promise/avoid-new -- a signal has no promise of its own.
   new Promise((_resolve, reject) => {
     const stop = (): void => {
-      reject(new TurnError("The turn took too long."));
+      const on = mind.waitingOn?.();
+
+      reject(
+        new TurnError(
+          on === undefined ? TOO_LONG : `${TOO_LONG} It was waiting for ${on}.`
+        )
+      );
     };
 
     if (signal.aborted) {
@@ -310,6 +323,7 @@ const whenAborted = (signal: AbortSignal): Promise<never> =>
 
 /** The mind's turn, or a failure if the signal aborts before it is done. */
 const withinTime = async (
+  mind: Mind,
   thinking: Promise<Turn>,
   signal: AbortSignal | undefined
 ): Promise<Turn> => {
@@ -318,7 +332,7 @@ const withinTime = async (
   }
 
   try {
-    return await Promise.race([thinking, whenAborted(signal)]);
+    return await Promise.race([thinking, whenAborted(signal, mind)]);
   } finally {
     // A mind that is still going is left to it. What it does next is ignored.
     // oxlint-disable-next-line promise/prefer-await-to-then -- nobody waits for it.
@@ -592,6 +606,7 @@ const takeTurn = async (
     const shown = { ...seen, ...remember?.(seen) };
 
     const turn = await withinTime(
+      mind,
       mind.takeTurn(shown, perform, signal),
       signal
     );

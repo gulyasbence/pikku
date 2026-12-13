@@ -71,6 +71,8 @@ export interface FakeOptions {
   usageAfterReads?: number;
   /** When a session opened now was created, in seconds. Left out, now. */
   createdAt?: () => number;
+  /** Shown each event of a turn just before it is handed over. */
+  sending?: (event: AgentSessionEvent) => void;
 }
 
 /** What a request may carry besides its body. */
@@ -160,12 +162,14 @@ const checkGoing = (request: RequestOptions | undefined): void => {
 
 // Hands events over one at a time, as a stream from the network would. One
 // whose request is called off part-way through fails there, as the real one
-// does.
+// does. Each can be shown to someone just before it goes.
 export const toAsync = async function* toAsync(
   events: Iterable<AgentSessionEvent>,
-  request?: RequestOptions
+  request?: RequestOptions,
+  sending?: (event: AgentSessionEvent) => void
 ): AsyncGenerator<AgentSessionEvent> {
   for (const next of events) {
+    sending?.(next);
     yield next;
     checkGoing(request);
   }
@@ -523,7 +527,7 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
       }
 
       if (params.stream) {
-        return toAsync(open(params), request);
+        return toAsync(open(params), request, options.sending);
       }
 
       // Without a stream, the turn runs on its own and the session is
@@ -562,7 +566,7 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
         await Promise.resolve();
         checkGoing(request);
 
-        return toAsync(listen(find(id)), request);
+        return toAsync(listen(find(id)), request, options.sending);
       },
     },
     // Every session whose metadata has all the pairs asked for.

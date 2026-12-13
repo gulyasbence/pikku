@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { AgentSessionEvent } from "openai/resources/beta/agents/agents";
 
 import type {
+  Marks,
   ToolCall,
   ToolResult,
   TurnOutcome,
@@ -83,10 +84,11 @@ const completed = event({
 
 const idle = event({ session: { id: "sess_1" }, type: "agent.session.idle" });
 
-/** Follows the given events, noting every call and every reply. */
+/** Follows the given events, noting every call, reply and mark. */
 const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
   const calls: ToolCall[] = [];
   const replies: ToolResult[] = [];
+  const reached: (keyof Marks)[] = [];
   let clock = 0;
 
   const outcome = followTurn({
@@ -103,6 +105,9 @@ const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
         ? { ok: true, output: "Walking to the Leafy Patch." }
         : { error: "You can't do that.", ok: false };
     },
+    onMark: (mark) => {
+      reached.push(mark);
+    },
     reply: async (_id, result) => {
       await Promise.resolve();
       replies.push(result);
@@ -110,7 +115,7 @@ const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
     sessionId,
   });
 
-  return { calls, outcome, replies };
+  return { calls, outcome, reached, replies };
 };
 
 describe("following a turn", () => {
@@ -217,6 +222,30 @@ describe("following a turn", () => {
       firstCall: 200,
       idle: 500,
     });
+  });
+
+  it("tells of each mark as the turn reaches it, and of a first call once", async () => {
+    const { outcome, reached } = follow(
+      [
+        turnCreated,
+        callAdded,
+        actionRequired,
+        message("Done.", null),
+        completed,
+        idle,
+      ],
+      "sess_1"
+    );
+
+    await outcome;
+
+    expect(reached).toStrictEqual([
+      "created",
+      "firstCall",
+      "answer",
+      "ended",
+      "idle",
+    ]);
   });
 
   it("does not take commentary for the answer", async () => {

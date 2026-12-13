@@ -28,7 +28,7 @@ import type { Act, Mind, Settled, Spend, Turn } from "./mind.ts";
 import { TurnError } from "./mind.ts";
 import type { Moderate } from "./moderation.ts";
 import type { Observation } from "./observation.ts";
-import type { ToolReply, ToolResult, TurnOutcome } from "./turn.ts";
+import type { Marks, ToolReply, ToolResult, TurnOutcome } from "./turn.ts";
 import { followTurn, usageOf } from "./turn.ts";
 
 /**
@@ -490,10 +490,45 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
   }
 };
 
-/** What a turn tells of itself as it starts. */
+/**
+ * What a turn can be waiting for, in words that follow "waiting for". A turn
+ * that runs out of time says which, so that what is kept of it shows where
+ * the time went.
+ */
+const WAITS = {
+  answer: "the answer",
+  before: "the turn before it to finish",
+  beginning: "the turn to begin",
+  costs: "the cost of earlier turns",
+  ending: "the turn to end",
+  idle: "the session to go idle",
+  listening: "the session's events to open",
+  move: "its move to be checked and made",
+  opening: "a new session to open",
+  sending: "its message to be taken",
+} as const;
+
+/** What a turn is waiting for once it has reached each mark, if that changes. */
+const AFTER: Readonly<Record<keyof Marks, string | null>> = {
+  answer: WAITS.ending,
+  created: WAITS.answer,
+  ended: WAITS.idle,
+  // A session has no tools, so a call is turned down and the answer awaited.
+  firstCall: null,
+  idle: null,
+};
+
+/** What one turn is waiting for at the moment. */
+interface Wait {
+  on: string;
+}
+
+/** What a turn tells of itself as it goes. */
 interface Started {
   onSession: (id: string) => void;
   onTurn: (id: string) => void;
+  /** Told what the turn is waiting for, each time that changes. */
+  waitFor: (what: string) => void;
 }
 
 /** What became of the turns whose cost was owed. */
@@ -505,7 +540,18 @@ interface Paid {
   still: Owed[];
 }
 
-export const createSessionMind = (options: SessionMindOptions): Mind => {
+/** A mind that is a session, and what only such a mind can be asked. */
+export interface SessionMind extends Mind {
+  /**
+   * Waits until every session that was done with has been cleared away. No
+   * turn waits for this, and nothing in the world does: it is for the tests,
+   * which look at what was removed.
+   */
+  cleared: () => Promise<void>;
+  waitingOn: () => string;
+}
+
+export const createSessionMind = (options: SessionMindOptions): SessionMind => {
   const { client, memory, model } = options;
   const { sessions: api } = client.beta.agents;
   const rotateAt = options.rotateAtTokens ?? ROTATE_AT_TOKENS;
@@ -586,6 +632,30 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     }
   };
 
+  /** Every lot of clearing away that has been begun, as one piece of work. */
+  let clearing: Promise<void> = Promise.resolve();
+
+  /**
+   * Begins clearing away, beside the turn and not as part of it. A session
+   * is left because a day has ended, or because something went wrong with
+   * it, and one that went wrong can be slow to stop and to go. The turn that
+   * left it has a session of its own by then and nothing to wait for. Each
+   * lot is begun at once, and none waits for the one before.
+   */
+  const clear = (
+    old: string | null,
+    paying: Promise<Paid>,
+    newDay: boolean
+  ): void => {
+    const before = clearing;
+    const now = tidy(old, paying, newDay);
+
+    clearing = (async (): Promise<void> => {
+      await before;
+      await now;
+    })();
+  };
+
   const reply = async (id: string, result: ToolResult): Promise<void> => {
     await api.events.create(id, { events: [result] });
   };
@@ -596,12 +666,22 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     sessionId: string | null,
     text: string,
     signal: AbortSignal | undefined,
-    { onSession, onTurn }: Started
+    { onSession, onTurn, waitFor }: Started
   ): Promise<TurnOutcome> => {
     const sentAt = performance.now();
     const elapsed = (): number => performance.now() - sentAt;
 
+    const onMark = (mark: keyof Marks): void => {
+      const next = AFTER[mark];
+
+      if (next !== null) {
+        waitFor(next);
+      }
+    };
+
     if (sessionId === null) {
+      waitFor(WAITS.opening);
+
       const events = await api.create(
         {
           agent,
@@ -615,10 +695,13 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
         { signal }
       );
 
+      waitFor(WAITS.beginning);
+
       return await followTurn({
         elapsed,
         events,
         onCall: noTools,
+        onMark,
         onSession,
         onTurn,
         reply,
@@ -628,12 +711,15 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
 
     // The stream has to be open before the message goes, or the start of the
     // turn could be missed.
+    waitFor(WAITS.listening);
+
     const events = await api.events.stream(
       sessionId,
       { include_obfuscation: false },
       { signal }
     );
 
+    waitFor(WAITS.sending);
     await api.events.create(
       sessionId,
       {
@@ -647,10 +733,13 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
       { signal }
     );
 
+    waitFor(WAITS.beginning);
+
     return await followTurn({
       elapsed,
       events,
       onCall: noTools,
+      onMark,
       onTurn,
       reply,
       sessionId,
@@ -660,6 +749,7 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
   const takeTurn = async (
     observation: Observation,
     act: Act,
+    wait: Wait,
     signal?: AbortSignal
   ): Promise<Turn> => {
     const { heartbeat } = observation;
@@ -676,6 +766,8 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     const { decided } = state;
 
     if (decided !== null && decided.heartbeat === heartbeat) {
+      wait.on = WAITS.move;
+
       const result = await act({
         action: decided.action,
         id: callIdFor(heartbeat),
@@ -721,10 +813,13 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
 
     const today = earlierWith(earlier, observation.news);
 
-    // Costs are read, and the old session cleared away, while this turn runs,
-    // so neither holds it up.
+    // Costs are read while this turn runs, so that they do not hold it up,
+    // and the old session is cleared away beside it.
     const paying = settle(state.owed, heartbeat, fresh ? LAST_CALL_MS : 0);
-    const tidying = fresh ? tidy(old, paying, newDay) : Promise.resolve();
+
+    if (fresh) {
+      clear(old, paying, newDay);
+    }
 
     keep(
       fresh
@@ -742,29 +837,24 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     /** The turn this message started, once the session has said which. */
     let begun: string | null = null;
 
-    /**
-     * This turn's own cost, to be asked for later. A turn that was cut short
-     * is still paid for, so it is owed from the moment it is known to have
-     * started.
-     */
-    const own = (outcome: TurnOutcome | null): Owed[] => {
-      const sessionId = outcome?.sessionId ?? state.sessionId;
-      const turnId = outcome?.turnId ?? begun;
+    /** This turn's own cost, to be asked for later. */
+    const own = (): Owed[] => {
+      const { sessionId } = state;
 
-      return sessionId === null || turnId === null
+      return sessionId === null || begun === null
         ? []
-        : [{ heartbeat, sessionId, turnId }];
+        : [{ heartbeat, sessionId, turnId: begun }];
     };
 
     /** Finishes the bookkeeping for a turn, however it went. */
-    const close = async (outcome: TurnOutcome | null): Promise<void> => {
+    const close = async (): Promise<void> => {
+      wait.on = WAITS.costs;
       const paid = await paying;
-      await tidying;
       keep({
         inputs: fresh
           ? []
           : [...state.inputs, ...paid.inputs].slice(-INPUTS_KEPT),
-        owed: [...paid.still, ...own(outcome)],
+        owed: [...paid.still, ...own()],
         unheard: [...state.unheard, ...paid.settled],
       });
     };
@@ -785,36 +875,44 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
       return settled;
     };
 
+    const started: Started = {
+      onSession: (id) => {
+        keep({ sessionId: id });
+      },
+      // A turn is paid for however it ends, so it is owed from the moment it
+      // is known to have started. Kept at once, it is still owed if the turn
+      // is cut short, or the server restarts before the turn is over.
+      onTurn: (id) => {
+        begun = id;
+        keep({ owed: [...state.owed, ...own()] });
+      },
+      waitFor: (what) => {
+        wait.on = what;
+      },
+    };
+
+    /** Ends a turn that went wrong, with its bookkeeping done. */
+    const stop = async (reason: string): Promise<never> => {
+      await close();
+      throw new TurnError(reason, null, passOn());
+    };
+
     let outcome: TurnOutcome | null = null;
 
     try {
-      outcome = await runTurn(agent, state.sessionId, text, signal, {
-        onSession: (id) => {
-          keep({ sessionId: id });
-        },
-        onTurn: (id) => {
-          begun = id;
-        },
-      });
+      outcome = await runTurn(agent, state.sessionId, text, signal, started);
     } catch (error) {
-      await close(null);
-      throw new TurnError(describeError(error), null, passOn());
+      return await stop(describeError(error));
     }
 
-    await close(outcome);
-
     if (outcome.status !== "completed") {
-      throw new TurnError(
-        outcome.error ?? `The turn was ${outcome.status}.`,
-        null,
-        passOn()
-      );
+      return await stop(outcome.error ?? `The turn was ${outcome.status}.`);
     }
 
     const answer = parseAnswer(outcome.text);
 
     if (!answer.ok) {
-      throw new TurnError(unreadable(answer.reason, outcome), null, passOn());
+      return await stop(unreadable(answer.reason, outcome));
     }
 
     // Kept before it is carried out, so that a restart at this point repeats
@@ -826,15 +924,26 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
       lastMove: null,
       stale: false,
     });
-    const result = await act({ action, id: callIdFor(heartbeat) });
-    keep(afterMove(state, thought, result));
+
+    // The answer is carried out before the bookkeeping is finished. Pikku's
+    // move is what the turn is for, and nothing else is worth holding it up.
+    try {
+      wait.on = WAITS.move;
+      const result = await act({ action, id: callIdFor(heartbeat) });
+      keep(afterMove(state, thought, result));
+    } finally {
+      await close();
+    }
 
     return { settled: passOn(), thought };
   };
 
-  // A turn that ran out of time may still be tidying up when the next one is
+  // A turn that ran out of time may still be finishing when the next one is
   // asked for. They share what is remembered, so the next waits its turn.
   let previous: Promise<void> = Promise.resolve();
+
+  /** What the turn most lately asked for is waiting for. */
+  let latest: Wait = { on: WAITS.before };
 
   const inOrder = (
     observation: Observation,
@@ -842,11 +951,15 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     signal?: AbortSignal
   ): Promise<Turn> => {
     const before = previous;
+    // Each turn says what it is waiting for in a place of its own: one that
+    // ran out of time goes on to its end, and must not speak for the next.
+    const wait: Wait = { on: WAITS.before };
+    latest = wait;
 
     const turn = (async (): Promise<Turn> => {
       await before;
 
-      return await takeTurn(observation, act, signal);
+      return await takeTurn(observation, act, wait, signal);
     })();
 
     previous = quietly(turn);
@@ -854,5 +967,10 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     return turn;
   };
 
-  return { moderate: options.moderate, takeTurn: inOrder };
+  return {
+    cleared: () => clearing,
+    moderate: options.moderate,
+    takeTurn: inOrder,
+    waitingOn: () => latest.on,
+  };
 };
