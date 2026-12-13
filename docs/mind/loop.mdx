@@ -47,7 +47,7 @@ A turn that is started three times without ending is given up on.
 
 ## When a turn fails
 
-A failed turn is a blank moment and nothing more. The loop waits five seconds before trying again, and doubles the wait each time a turn fails in a row, up to ten minutes.
+A failed turn is a blank moment and nothing more. The loop waits five seconds before trying again, and doubles the wait each time a turn fails in a row, up to ten minutes. The wait is counted from when the turn failed, so a turn that used up all its time is waited after like any other.
 
 A turn that fails, or is cut short by a restart, also ends its session. The next turn starts a new one and is told what Pikku was last thinking.
 

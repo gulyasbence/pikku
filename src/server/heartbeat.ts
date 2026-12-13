@@ -164,6 +164,14 @@ export interface BeatOptions {
    * is anywhere for them to go.
    */
   barred?: (action: Action, at: number) => string | null;
+  /**
+   * The time as it is now, which by the end of a turn is later than the
+   * moment the heartbeat is of. A turn on a model takes seconds, and one
+   * that fails may have used up all the time it was allowed, so the wait
+   * before the next is counted from when it failed and not from when it
+   * began. Without it, it is counted from the heartbeat's own moment.
+   */
+  now?: () => number;
 }
 
 /**
@@ -420,7 +428,7 @@ const takeTurn = async (
   mind: Mind,
   at: number,
   progress: Progress,
-  { barred, remember, signal }: BeatOptions
+  { barred, now, remember, signal }: BeatOptions
 ): Promise<Beat> => {
   const { events, loop } = start;
   // What Pikku said last turn goes as a new one begins, as its thought does.
@@ -495,13 +503,15 @@ const takeTurn = async (
     settled: readonly Settled[]
   ): Beat => {
     const failures = loop.failures + 1;
+    // Never from before the heartbeat's own moment, whatever the clock says.
+    const failedAt = Math.max(at, now?.() ?? at);
 
     return end(
       {
         ...begun,
         cache: tallyAll(loop.cache, spend, settled),
         failures,
-        nextBeatAt: at + backoff(failures),
+        nextBeatAt: failedAt + backoff(failures),
         pending: null,
       },
       { ...record(), error, spend },
