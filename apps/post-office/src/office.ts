@@ -91,18 +91,20 @@ export type Refusal = Barred | "empty" | "has_address" | "not_fit" | "too_long";
 export interface Asking {
   expiresAt: number;
   from: string;
-  now: number;
+  now?: number;
   tokenId: string;
 }
 
 /** Whether a creature may go on to post. */
-export type Admitted = { ok: true } | { ok: false; why: Barred | "used_token" };
+export type Admitted =
+  | { ok: true }
+  | { ok: false; why: Barred | "expired" | "used_token" };
 
 /** A letter that has passed the counter. */
 export interface Posting {
   body: string;
   from: string;
-  now: number;
+  now?: number;
   to: string;
 }
 
@@ -232,9 +234,15 @@ export class PostOffice extends DurableObject<Env> {
    * is spent on checking its words.
    */
   admit(asking: Asking): Admitted {
-    // A token that has run out is turned away by its own date, so it need
-    // not be remembered any longer.
-    this.#sql.exec("DELETE FROM tokens WHERE expires_at <= ?", asking.now);
+    // Check and forget against the same clock. A token can run out on
+    // its way here, after another request has forgotten its earlier use.
+    const now = asking.now ?? Date.now();
+
+    if (asking.expiresAt <= now) {
+      return { ok: false, why: "expired" };
+    }
+
+    this.#sql.exec("DELETE FROM tokens WHERE expires_at <= ?", now);
 
     const taken = this.#sql
       .exec(
@@ -250,13 +258,13 @@ export class PostOffice extends DurableObject<Env> {
       return { ok: false, why: "used_token" };
     }
 
-    const why = this.#barred(asking.from, asking.now);
+    const why = this.#barred(asking.from, now);
 
     if (why === null) {
       return { ok: true };
     }
 
-    this.refuse(asking.from, why, asking.now);
+    this.refuse(asking.from, why, now);
 
     return { ok: false, why };
   }
@@ -267,10 +275,11 @@ export class PostOffice extends DurableObject<Env> {
    * between the looking and the filing.
    */
   file(posting: Posting): Filed {
-    const why = this.#barred(posting.from, posting.now);
+    const now = posting.now ?? Date.now();
+    const why = this.#barred(posting.from, now);
 
     if (why !== null) {
-      this.refuse(posting.from, why, posting.now);
+      this.refuse(posting.from, why, now);
 
       return { ok: false, why };
     }
@@ -286,7 +295,7 @@ export class PostOffice extends DurableObject<Env> {
         low,
         high,
         posting.body,
-        posting.now
+        now
       )
       .one();
 

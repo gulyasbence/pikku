@@ -4,6 +4,7 @@ import { checkToken } from "@pikku/mail/tokens";
 
 import { bearerOf } from "./access.ts";
 import { refuses, says, written } from "./answers.ts";
+import { readSmall } from "./body.ts";
 import type { Moderate } from "./moderation.ts";
 import type { PostOffice } from "./office.ts";
 
@@ -25,7 +26,6 @@ export interface Desk {
   keyOf: (domain: string) => Promise<CryptoKey | null>;
   /** The check of a letter's words, or null where there is none to make. */
   moderate: Moderate | null;
-  now: number;
   office: DurableObjectStub<PostOffice>;
 }
 
@@ -38,6 +38,7 @@ const REQUEST_MAX_LENGTH = 16_384;
 /** What each reason for turning a creature or its letter away is answered with. */
 const STATUS = {
   empty: 422,
+  expired: 401,
   has_address: 422,
   not_fit: 422,
   over_allowance: 429,
@@ -69,9 +70,9 @@ export const postLetter = async (
   request: Request,
   desk: Desk
 ): Promise<Response> => {
-  const text = await request.text();
+  const text = await readSmall(request.body, REQUEST_MAX_LENGTH);
 
-  if (text.length > REQUEST_MAX_LENGTH) {
+  if (text === null) {
     return refuses("too_large", 413);
   }
 
@@ -85,7 +86,7 @@ export const postLetter = async (
     audience: desk.audience,
     body: text,
     keyOf: desk.keyOf,
-    now: desk.now,
+    now: Date.now(),
   });
 
   if (!signed.ok) {
@@ -108,7 +109,6 @@ export const postLetter = async (
   const admitted = await desk.office.admit({
     expiresAt: signed.expiresAt,
     from,
-    now: desk.now,
     tokenId: signed.id,
   });
 
@@ -119,7 +119,7 @@ export const postLetter = async (
   const tidied = tidyLetter(asked.body);
 
   if (!tidied.ok) {
-    await desk.office.refuse(from, tidied.why, desk.now);
+    await desk.office.refuse(from, tidied.why, Date.now());
 
     return refuses(tidied.why, STATUS[tidied.why]);
   }
@@ -134,7 +134,7 @@ export const postLetter = async (
   }
 
   if (verdict === "unfit") {
-    await desk.office.refuse(from, "not_fit", desk.now);
+    await desk.office.refuse(from, "not_fit", Date.now());
 
     return refuses("not_fit", STATUS.not_fit);
   }
@@ -142,7 +142,6 @@ export const postLetter = async (
   const filed = await desk.office.file({
     body: tidied.body,
     from,
-    now: desk.now,
     to: asked.to,
   });
 

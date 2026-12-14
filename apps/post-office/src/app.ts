@@ -121,7 +121,6 @@ export const postOffice = (roster: Roster): Worker => {
               async (address, asked) => await fetch(address, asked)
             )
           : null,
-        now,
         office,
       });
     }

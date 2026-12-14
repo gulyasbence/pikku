@@ -3,6 +3,8 @@ import { isObject, isText, readJson } from "@pikku/mail/json";
 import type { Creature, Roster } from "@pikku/mail/roster";
 import { WELL_KNOWN, readRoster } from "@pikku/mail/roster";
 
+import { readSmall } from "./body.ts";
+
 /**
  * How a creature shows that the domain in its roster entry is its own. It
  * serves the public half of its key from that domain, and a check on the
@@ -62,8 +64,8 @@ const keyServedAt = async (
       return { why: `${address} answered ${response.status}` };
     }
 
-    const text = await response.text();
-    const key = text.length > FILE_MAX_LENGTH ? null : keyIn(readJson(text));
+    const text = await readSmall(response.body, FILE_MAX_LENGTH);
+    const key = text === null ? null : keyIn(readJson(text));
 
     return key === null
       ? { why: `${address} is not a file with a key in it` }

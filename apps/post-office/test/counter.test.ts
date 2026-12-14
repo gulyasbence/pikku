@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Outcome, Signed } from "./desk.ts";
 import {
+  ORIGIN,
   asPostmaster,
   get,
   office,
@@ -51,6 +52,32 @@ const turnedAway = (error: string, status: number): Outcome => ({
 });
 
 describe("posting a letter", () => {
+  it("stops reading an oversized upload even without a declared length", async () => {
+    let cancelled = false;
+    let chunks = 0;
+
+    const body = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+      pull(controller) {
+        chunks += 1;
+        controller.enqueue(new Uint8Array(8192));
+
+        if (chunks === 12) {
+          controller.close();
+        }
+      },
+    });
+
+    const request = new Request(`${ORIGIN}/letters`, { body, method: "POST" });
+    const result = await outcomeOf(await send(request));
+
+    expect(result).toStrictEqual(turnedAway("too_large", 413));
+    expect(cancelled).toBeTruthy();
+    expect(chunks).toBeLessThan(12);
+  });
+
   it("files it in the thread between the two creatures, to be read at once", async () => {
     const { pikku } = await opened();
     const before = Date.now();
@@ -162,6 +189,24 @@ describe("a letter that proves nothing", () => {
 });
 
 describe("a request that is no letter", () => {
+  it("checks a missing body as empty text", async () => {
+    const request = new Request(`${ORIGIN}/letters`, { method: "POST" });
+    const result = await outcomeOf(await send(request));
+
+    expect(result).toStrictEqual(turnedAway("no_token", 401));
+  });
+
+  it("allows multibyte words in a signed request at the character limit", async () => {
+    const { pikku } = await opened();
+    const letter = { ...HELLO, body: "水".repeat(1000) };
+    const body = JSON.stringify(letter).padEnd(16_384);
+    const request = await posting(pikku, body);
+    const result = await outcomeOf(await send(request));
+
+    expect(result.status).toBe(201);
+    expect(result.says).toMatchObject(letter);
+  });
+
   it("is turned away when it is not a letter's two fields", async () => {
     const { pikku } = await opened();
 

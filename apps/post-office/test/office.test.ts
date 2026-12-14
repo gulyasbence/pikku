@@ -154,6 +154,29 @@ describe("a creature's mail", () => {
 });
 
 describe("a token", () => {
+  it("uses the office clock when a request arrives from the counter", async () => {
+    const office = emptyOffice();
+
+    const admitted = await office.admit({
+      expiresAt: Date.now() - 1,
+      from: PIKKU,
+      tokenId: "late",
+    });
+
+    expect(admitted).toStrictEqual({ ok: false, why: "expired" });
+  });
+
+  it("refuses an expired token even after its earlier use was forgotten", async () => {
+    const office = emptyOffice();
+    const first = asking(PIKKU, "a");
+    await office.admit(first);
+    await office.admit(asking(OTHER, "b", first.expiresAt));
+
+    const delayed = await office.admit({ ...first, now: first.expiresAt });
+
+    expect(delayed).toStrictEqual({ ok: false, why: "expired" });
+  });
+
   it("is taken once", async () => {
     const office = emptyOffice();
     const first = await office.admit(asking(PIKKU, "a"));
