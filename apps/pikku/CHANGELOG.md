@@ -1,5 +1,25 @@
 # pikku
 
+## 1.2.0
+
+### Minor Changes
+
+- 6a39eb3: A Home of His Own
+  
+  Pikku can put things from the workbench beside the bed or the striped mat in the Hollow, and by the bench or the entrance in the Shed. Each stands in a little wooden frame until Pikku moves it, puts it away or lets it go. A thing left out can bring a memory back.
+  
+  The gallery says where each thing is now. Everything Pikku made before this change starts in the box, ready for Pikku to choose from.
+
+### Patch Changes
+
+- 09bd4c0: The API reference opens at `/api/` and `/api/index.html` as well as `/api`. The docs explain which requests share a limit and list all ten admin requests.
+- d042b5b: Pikku remembers where he has been and notices when something turns up at a familiar place. He hears about a new place on the map until his first visit, even across sleeps. When to go is up to him.
+- c4a5466: The quickstart now shows where to find the local post office and how to run both sites without the proxy. The guides to letters and X explain which actions each adds to Pikku's day.
+- 958c12d: The camera keeps Pikku in view on a phone and beside an open notebook. Long activity labels stay clear of the menu, the buttons fit on a short screen and the portrait leaves room for the title on the narrowest pages.
+- 4a5cfaf: Signing out of X stops a sign-in or renewal still under way. Pikku checks the account and any request to stop before sending a reply. Rejected messages still count towards each writer's share, and repeat reads count towards the day's limit.
+- 91f3265: Pikku's site now builds with security updates to the packages that handle CSS selectors, routes and tar archives.
+- 6d4b1a2: Pikku checks the exact words it posts on X and the site names it shows in the diary. It takes addresses and codes out of letters and X messages after removing invisible marks. Words and pictures need a clear moderation verdict to pass.
+
 ## 1.1.0
 
 ### Minor Changes
