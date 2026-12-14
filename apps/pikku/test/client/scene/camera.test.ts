@@ -18,6 +18,14 @@ const HILL = (): number => 9;
 const SEA = (): number => -5;
 const SUBJECT = { side: 0, x: 10, y: 1, z: -4 };
 
+/** How far ahead the camera looks while Pikku watches an animal. */
+const lead = (width: number, height: number, covered: number): number => {
+  const picture = { covered, height, width };
+  const watching = { ...SUBJECT, ahead: 4, heading: 0, picture };
+
+  return createRig().frame(watching, 0, FLAT).target[0] - SUBJECT.x;
+};
+
 /** A camera a visitor has dragged as far down as it goes. */
 const tippedDown = (): Rig => {
   const rig = createRig();
@@ -121,6 +129,16 @@ describe("the camera", () => {
     // A little past half way to it, and never less far than usual.
     expect(watching.target[0] - SUBJECT.x).toBeCloseTo(2.2);
     expect(glancing.target[0] - SUBJECT.x).toBeCloseTo(1.3);
+  });
+
+  it("looks less far ahead on a phone and beside an open page", () => {
+    // The same thing to watch, first on a wide screen, then a phone, and
+    // finally a tablet with only a strip of the island left beside the book.
+    expect(lead(1600, 900, 0)).toBeCloseTo(2.2);
+    expect(lead(390, 844, 0)).toBeCloseTo(0.8, 1);
+    expect(lead(768, 1024, 452)).toBe(0);
+    expect(lead(768, 1024, 0)).toBeCloseTo(1.24, 2);
+    expect(lead(0, 0, 0)).toBeCloseTo(2.2);
   });
 
   it("never goes under the ground or the sea", () => {

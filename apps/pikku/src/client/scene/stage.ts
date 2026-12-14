@@ -390,6 +390,7 @@ export const createStage = (
   const seen = new Vector3();
 
   const sizing = createSizing();
+  const viewport = { covered: 0, height: 0, width: 0 };
 
   /** Makes the picture afresh for a size, which empties the canvas. */
   const remake = (width: number, height: number): void => {
@@ -419,6 +420,8 @@ export const createStage = (
       return;
     }
 
+    viewport.width = width;
+    viewport.height = height;
     camera.aspect = width / height;
     camera.fov = fieldFor(camera.aspect);
     camera.updateProjectionMatrix();
@@ -495,6 +498,7 @@ export const createStage = (
       {
         ahead: watchedAhead(view.pikku, view.tide),
         heading: view.pikku.heading,
+        picture: viewport,
         side: sideAt(
           view.pikku.at,
           view.pikku.heading,
@@ -529,20 +533,20 @@ export const createStage = (
     shade.updateProjectionMatrix();
   };
 
-  // How much room is wanted down the right, and how much has been made.
+  // How much room is wanted down the right.
   let room = 0;
-  let made = 0;
 
   /**
    * Moves the picture over by half the room wanted, so that what was in the
    * middle is in the middle of what is left. Nothing changes size.
    */
   const moveOver = (elapsed: number): void => {
-    const gap = room - made;
-    made =
-      Math.abs(gap) < 0.5 ? room : made + gap * approach(MOVE_RATE, elapsed);
+    const { covered, height, width } = viewport;
+    const gap = room - covered;
+    viewport.covered =
+      Math.abs(gap) < 0.5 ? room : covered + gap * approach(MOVE_RATE, elapsed);
 
-    if (made === 0) {
+    if (viewport.covered === 0 || height === 0) {
       if (camera.view?.enabled) {
         camera.clearViewOffset();
       }
@@ -550,9 +554,7 @@ export const createStage = (
       return;
     }
 
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    camera.setViewOffset(width, height, made / 2, 0, width, height);
+    camera.setViewOffset(width, height, viewport.covered / 2, 0, width, height);
   };
 
   /** Draws what the sea shows: the world without its water or its sky. */

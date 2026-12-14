@@ -128,7 +128,10 @@ interface MenuProps {
  * anywhere wider.
  */
 export const Menu = ({ open, onOpen, waiting }: MenuProps) => (
-  <nav aria-label="More about Pikku" className="flex gap-2.5 max-sm:flex-col">
+  <nav
+    aria-label="More about Pikku"
+    className="island-menu flex gap-2.5 max-sm:flex-col"
+  >
     {PANELS.map((panel, index) => (
       <Way
         count={panel.id === "gifts" ? waiting : 0}

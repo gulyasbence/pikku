@@ -148,7 +148,10 @@ const World = ({
         </div>
       )}
       {bare ? null : (
-        <div className="pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(13))] z-10 flex flex-col items-center gap-2 px-16 *:pointer-events-auto sm:px-4 lg:top-(--edge-top) lg:px-64">
+        <div
+          className="activity pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(13))] z-10 flex flex-col items-center gap-2 px-16 *:pointer-events-auto sm:px-4 xl:top-(--edge-top) xl:px-116"
+          data-beside={covered > 0 ? "" : undefined}
+        >
           <Doing activity={creature.activity} />
           <Asleep
             activity={creature.activity}

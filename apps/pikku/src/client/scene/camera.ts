@@ -105,6 +105,9 @@ const LONGEST_LEAD = 2.4;
  */
 const SHARED = 0.55;
 
+/** Half Pikku's length and a little room between the coat and the edge. */
+const BESIDE_PIKKU = 1;
+
 /** How far ahead of Pikku the camera looks from so far back, in metres. */
 export const leadFrom = (distance: number): number =>
   Math.min(LONGEST_LEAD, distance * LEAD);
@@ -190,12 +193,40 @@ export interface Subject {
    * it is something near. The camera looks far enough ahead to take it in.
    */
   ahead?: number;
+  /** The whole picture in pixels, and how much the almanac covers. */
+  picture?: { width: number; height: number; covered: number };
   /**
    * Whether the camera stays where a visitor swung it and does not drift
    * back by itself, which is the whole picture going round unasked.
    */
   kept?: boolean;
 }
+
+/**
+ * Leave room for what Pikku is looking at only where there is room for
+ * Pikku first. The lens is set for the whole picture, even when the book
+ * leaves only a narrow strip of it showing.
+ */
+const lookAhead = (
+  { heading, ahead, picture }: Subject,
+  distance: number
+): number => {
+  if (heading === undefined) {
+    return 0;
+  }
+
+  const wanted = Math.max(leadFrom(distance), (ahead ?? 0) * SHARED);
+
+  if (!picture || picture.height === 0) {
+    return wanted;
+  }
+
+  const { width, height, covered } = picture;
+  const field = fieldFor(width / height) * DEGREES;
+  const half = distance * Math.tan(field / 2) * ((width - covered) / height);
+
+  return clamp(half - BESIDE_PIKKU, 0, wanted);
+};
 
 export interface Rig {
   /** A visitor swings the camera: radians round, and radians up. */
@@ -247,11 +278,7 @@ export const createRig = (): Rig => {
         (distance - WHOLE_ISLAND_FROM) / (FURTHEST - WHOLE_ISLAND_FROM)
       );
 
-      const lead =
-        subject.heading === undefined
-          ? 0
-          : Math.max(leadFrom(distance), (subject.ahead ?? 0) * SHARED);
-
+      const lead = lookAhead(subject, distance);
       const facing = subject.heading ?? 0;
 
       const aim: [number, number, number] = [

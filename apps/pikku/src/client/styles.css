@@ -53,10 +53,43 @@
   --edge-left: max(--spacing(3), env(safe-area-inset-left));
 
   @variant sm {
+    --book-width: --spacing(109);
     --edge-top: max(--spacing(4), env(safe-area-inset-top));
     --edge-right: max(--spacing(4), env(safe-area-inset-right));
     --edge-bottom: max(--spacing(4), env(safe-area-inset-bottom));
     --edge-left: max(--spacing(4), env(safe-area-inset-left));
+  }
+}
+
+/* The book leaves only the left of the island free on a tablet. */
+@media (40rem <= width < 80rem) {
+  .activity[data-beside] {
+    right: calc(var(--edge-right) + var(--book-width));
+  }
+}
+
+/* Leave room for Pikku under the slip beside a book on a short screen. */
+@media (40rem <= width < 48rem) and (height < 32rem) {
+  .activity[data-beside] {
+    padding-inline: --spacing(2.5);
+  }
+
+  .activity[data-beside] .paper-slip {
+    padding: --spacing(1.5) --spacing(2.5);
+    font-size: var(--text-base);
+    line-height: --spacing(5);
+  }
+}
+
+/* On a phone held sideways, keep every button above the rings. */
+@media (width < 40rem) and (height < 32rem) {
+  .island-menu {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .activity {
+    padding-right: calc(var(--edge-right) + --spacing(27));
   }
 }
 
