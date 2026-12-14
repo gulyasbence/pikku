@@ -6,6 +6,7 @@ import { areLampsComingOn, isDark } from "./daylight.ts";
 import type { LandmarkId } from "./landmarks.ts";
 import { LANDMARKS, isUncovered, landmarksNear } from "./landmarks.ts";
 import type { PlaceId } from "./map.ts";
+import { isPlaceId } from "./map.ts";
 import type { MoonPhase } from "./moon.ts";
 import { moonAt } from "./moon.ts";
 import { createRandom, hash32 } from "./random.ts";
@@ -30,136 +31,152 @@ import { yearAt } from "./year.ts";
  */
 
 /**
+ * The keys stay the same when the words change. A new key is something
+ * new for Pikku to notice. Keep the order a look takes them in.
+ */
+type Surroundings = Readonly<Record<string, string>>;
+
+/**
  * What stands at each place, as the scene draws it. Each is said as it
  * would follow "There is" or "There are": one thing begins with "a", "an"
  * or "the", and anything else is taken to be more than one. A change to
  * what is drawn there belongs here too.
  */
-const STANDING: Readonly<Record<PlaceId, readonly string[]>> = {
-  cafe: [
-    "a hatch to serve from, with a radio, a coffee machine and a cake on the counter",
-    "a table and two stools out the front, under a parasol",
-    "a chalkboard on the wall behind the table",
-    "a sign with a cup on it, hanging by the door",
-    "an old computer under a lean-to round the side",
-    "barrels and crates stacked along the far wall",
-  ],
-  cove: [
-    "a parasol stuck in the sand, with a towel under it",
-    "an old blue boat pulled up at the west end of the sand",
-    "a log of driftwood lying on the sand",
-    "boulders at either end of the beach",
-    "a buoy bobbing a little way off the beach",
-    "a small crate by the parasol",
-  ],
-  hollow: [
-    "the round bed under its tarp",
-    "a striped mat on the ground in front of the bed",
-    "a crate by the bed, with a mug and two books on it",
-    "a lantern hung from the pole at the front of the tarp",
-    "a stump with a plant in a pot on it",
-    "tea-trees standing in a ring round the camp",
-    "a run of old stone wall beside the track to the Leafy Patch",
-  ],
-  jetty: [
-    "planks running out over the shallows on squared posts",
-    "a boat moored alongside",
-    "a bench above the shore, looking out to sea",
-    "barrels and crates stacked where the jetty leaves the shore",
-    "a signpost where the two tracks meet",
-    "a buoy out past the end of the planks",
-    "rocky islets a long way out",
-  ],
-  lookout: [
-    "the flag on its post at the top of the hill",
-    "a shelter a little way down the hill: a tiled roof on four posts, with a bench under it",
-    "a cairn of piled stones off to the east",
-    "the whole island laid out below, as far as the sea on every side",
-  ],
-  office: [
-    "a little post office with a tiled roof, and a porch along its front",
-    "a counter to serve from, with scales and a hand stamp on it and pigeonholes behind",
-    "a writing desk and a stool under the porch",
-    "a blue letterbox on a post out the front, where what is sent to you is left",
-    "a sack of post and a parcel by the door",
-    "a sign with a letter on it, hanging over the porch",
-    "a lamp on a post beside the track",
-    "the sea, a little way down the slope to the south",
-  ],
-  patch: [
-    "a bed of soft leaves inside a fence",
-    "berry bushes along the fence",
-    "a row of cabbages in the bed",
-    "a pot hung over a small fire, in a ring of stones",
-    "an enamel bowl heaped with berries, set down in the leaves",
-    "a signpost where the tracks meet",
-    "rows of orange trees a way off to the south",
-  ],
-  shed: [
-    "a tiled roof on timber posts, open at the front",
-    "the workbench, and shelves of pots against the back wall",
-    "a woodpile at one end",
-    "a washing line with cloths on it",
-    "a signpost where the tracks meet",
-  ],
-  soak: [
-    "a ring of stones round the pool",
-    "a bench on the bank",
-    "a signpost where the tracks meet",
-    "three beehives over to the east",
-    "a run of old stone wall beyond the beehives",
-    "orange trees over to the west",
-  ],
+const STANDING: Readonly<Record<PlaceId, Surroundings>> = {
+  cafe: {
+    hatch:
+      "a hatch to serve from, with a radio, a coffee machine and a cake on the counter",
+    table: "a table and two stools out the front, under a parasol",
+    chalkboard: "a chalkboard on the wall behind the table",
+    sign: "a sign with a cup on it, hanging by the door",
+    computer: "an old computer under a lean-to round the side",
+    barrels: "barrels and crates stacked along the far wall",
+  },
+  cove: {
+    parasol: "a parasol stuck in the sand, with a towel under it",
+    boat: "an old blue boat pulled up at the west end of the sand",
+    driftwood: "a log of driftwood lying on the sand",
+    boulders: "boulders at either end of the beach",
+    buoy: "a buoy bobbing a little way off the beach",
+    crate: "a small crate by the parasol",
+  },
+  hollow: {
+    bed: "the round bed under its tarp",
+    mat: "a striped mat on the ground in front of the bed",
+    crate: "a crate by the bed, with a mug and two books on it",
+    lantern: "a lantern hung from the pole at the front of the tarp",
+    stump: "a stump with a plant in a pot on it",
+    trees: "tea-trees standing in a ring round the camp",
+    wall: "a run of old stone wall beside the track to the Leafy Patch",
+  },
+  jetty: {
+    planks: "planks running out over the shallows on squared posts",
+    boat: "a boat moored alongside",
+    bench: "a bench above the shore, looking out to sea",
+    barrels: "barrels and crates stacked where the jetty leaves the shore",
+    signpost: "a signpost where the two tracks meet",
+    buoy: "a buoy out past the end of the planks",
+    islets: "rocky islets a long way out",
+  },
+  lookout: {
+    flag: "the flag on its post at the top of the hill",
+    shelter:
+      "a shelter a little way down the hill: a tiled roof on four posts, with a bench under it",
+    cairn: "a cairn of piled stones off to the east",
+    view: "the whole island laid out below, as far as the sea on every side",
+  },
+  office: {
+    building:
+      "a little post office with a tiled roof, and a porch along its front",
+    counter:
+      "a counter to serve from, with scales and a hand stamp on it and pigeonholes behind",
+    desk: "a writing desk and a stool under the porch",
+    letterbox:
+      "a blue letterbox on a post out the front, where what is sent to you is left",
+    sack: "a sack of post and a parcel by the door",
+    sign: "a sign with a letter on it, hanging over the porch",
+    lamp: "a lamp on a post beside the track",
+    sea: "the sea, a little way down the slope to the south",
+  },
+  patch: {
+    bed: "a bed of soft leaves inside a fence",
+    bushes: "berry bushes along the fence",
+    cabbages: "a row of cabbages in the bed",
+    fire: "a pot hung over a small fire, in a ring of stones",
+    bowl: "an enamel bowl heaped with berries, set down in the leaves",
+    signpost: "a signpost where the tracks meet",
+    trees: "rows of orange trees a way off to the south",
+  },
+  shed: {
+    roof: "a tiled roof on timber posts, open at the front",
+    workbench: "the workbench, and shelves of pots against the back wall",
+    woodpile: "a woodpile at one end",
+    washing: "a washing line with cloths on it",
+    signpost: "a signpost where the tracks meet",
+  },
+  soak: {
+    pool: "a ring of stones round the pool",
+    bench: "a bench on the bank",
+    signpost: "a signpost where the tracks meet",
+    hives: "three beehives over to the east",
+    wall: "a run of old stone wall beyond the beehives",
+    trees: "orange trees over to the west",
+  },
 };
 
 /** What stands at each landmark, and what can be seen from it. */
-const STANDING_OUT: Readonly<Record<LandmarkId, readonly string[]>> = {
-  bench: [
-    "a bench looking out to sea",
-    "the jetty running out over the water below",
-    "a boat moored beside the jetty",
-    "a signpost back where the tracks meet",
-  ],
-  boat: [
-    "an old blue boat pulled up on the sand",
-    "boulders where the sand runs out",
-    "the parasol back along the beach",
-    "a buoy bobbing a little way out",
-  ],
-  cairn: [
-    "a cairn of stones, piled one on another",
-    "the flag on its post, a little way along the hilltop",
-    "the roof of the shelter, down the hill",
-    "the sea to the north, not far below",
-  ],
-  hives: [
-    "three beehives standing together",
-    "a run of old stone wall beyond them",
-    "a bench down by the pool",
-    "the pool itself, back the way you came",
-  ],
-  pools: [
-    "low rocks, dark and wet, with the sea left behind in the hollows of them",
-    "a starfish in one of the pools",
-    "a strand of weed lying flat on the rock where the water left it",
-    "limpets stuck fast to the rock",
-    "the wet sand running down to the water's edge",
-    "the parasol, back up the beach",
-  ],
-  orchard: [
-    "orange trees standing in rows",
-    "a ladder leaning against one of the trees",
-    "baskets left on the grass",
-    "a wheelbarrow",
-    "a scarecrow at the far edge",
-    "a thick growth of grass under the trees",
-  ],
-  wall: [
-    "a run of old stone wall",
-    "the track to the Leafy Patch going by on the far side of it",
-    "the tea-trees of the Hollow, back the way you came",
-  ],
+const STANDING_OUT: Readonly<Record<LandmarkId, Surroundings>> = {
+  bench: {
+    bench: "a bench looking out to sea",
+    jetty: "the jetty running out over the water below",
+    boat: "a boat moored beside the jetty",
+    signpost: "a signpost back where the tracks meet",
+  },
+  boat: {
+    boat: "an old blue boat pulled up on the sand",
+    boulders: "boulders where the sand runs out",
+    parasol: "the parasol back along the beach",
+    buoy: "a buoy bobbing a little way out",
+  },
+  cairn: {
+    cairn: "a cairn of stones, piled one on another",
+    flag: "the flag on its post, a little way along the hilltop",
+    roof: "the roof of the shelter, down the hill",
+    sea: "the sea to the north, not far below",
+  },
+  hives: {
+    hives: "three beehives standing together",
+    wall: "a run of old stone wall beyond them",
+    bench: "a bench down by the pool",
+    pool: "the pool itself, back the way you came",
+  },
+  pools: {
+    rocks:
+      "low rocks, dark and wet, with the sea left behind in the hollows of them",
+    starfish: "a starfish in one of the pools",
+    weed: "a strand of weed lying flat on the rock where the water left it",
+    limpets: "limpets stuck fast to the rock",
+    sand: "the wet sand running down to the water's edge",
+    parasol: "the parasol, back up the beach",
+  },
+  orchard: {
+    trees: "orange trees standing in rows",
+    ladder: "a ladder leaning against one of the trees",
+    baskets: "baskets left on the grass",
+    barrow: "a wheelbarrow",
+    scarecrow: "a scarecrow at the far edge",
+    grass: "a thick growth of grass under the trees",
+  },
+  wall: {
+    wall: "a run of old stone wall",
+    track: "the track to the Leafy Patch going by on the far side of it",
+    trees: "the tea-trees of the Hollow, back the way you came",
+  },
 };
+
+/** Permanent things alone, independent of the weather, the hour and the year. */
+export const standingAt = (where: PlaceId | LandmarkId): Surroundings =>
+  isPlaceId(where) ? STANDING[where] : STANDING_OUT[where];
 
 /** How many of the things that stand at a place a wander round it takes in. */
 const SEEN_ON_A_WANDER = 3;
@@ -266,9 +283,7 @@ const some = <Thing>(
     }
   }
 
-  return chosen
-    .toSorted((first, second) => first - second)
-    .flatMap((index) => things[index] ?? []);
+  return things.filter((_thing, index) => chosen.includes(index));
 };
 
 /** A thing with a comma or a colon of its own in the naming of it. */
@@ -398,6 +413,18 @@ const standingSeen = (standing: readonly string[]): string => {
 /** What a wander says of the things it did not take in. */
 const REST_STANDS = " The rest of what stands here is where it always is.";
 
+/** The same selection for what the mind hears and what becomes familiar. */
+export const takenIn = (
+  place: PlaceId,
+  at: number,
+  seed: number
+): [string, string][] =>
+  some(
+    Object.entries(STANDING[place]),
+    SEEN_ON_A_WANDER,
+    hash32(Math.floor(at / SECOND), seed + WANDER_SALT)
+  );
+
 /**
  * A few of the things that stand at a place, as a wander round it takes
  * them in. It is said as what the wander took in, and not as what is there,
@@ -405,14 +432,11 @@ const REST_STANDS = " The rest of what stands here is where it always is.";
  * gone nowhere: left unsaid, a thing the last wander took in and this one
  * did not is taken to have gone.
  */
-const wanderSeen = (
-  standing: readonly string[],
-  at: number,
-  salted: number
-): string => {
-  const moment = hash32(Math.floor(at / SECOND), salted);
-  const taken = some(standing, SEEN_ON_A_WANDER, moment);
-  const rest = taken.length < standing.length ? REST_STANDS : "";
+const wanderSeen = (place: PlaceId, at: number, seed: number): string => {
+  const taken = takenIn(place, at, seed).map(([, words]) => words);
+
+  const rest =
+    taken.length < Object.keys(STANDING[place]).length ? REST_STANDS : "";
 
   return `The wander took in ${listed(taken)}.${rest}`;
 };
@@ -487,11 +511,7 @@ const yearSeen = (from: Outlook, at: number, seed: number): string | null => {
  */
 export const lookAround = (from: Outlook, at: number, seed: number): string =>
   [
-    standingSeen(
-      from.landmark === undefined
-        ? STANDING[from.placeId]
-        : STANDING_OUT[from.landmark]
-    ),
+    standingSeen(Object.values(standingAt(from.landmark ?? from.placeId))),
     tideSeen(from, at, seed),
     yearSeen(from, at, seed),
     ...skySeen(at, seed),
@@ -506,7 +526,7 @@ export const lookAround = (from: Outlook, at: number, seed: number): string =>
  */
 export const lookAbout = (place: PlaceId, at: number, seed: number): string =>
   [
-    wanderSeen(STANDING[place], at, seed + WANDER_SALT),
+    wanderSeen(place, at, seed),
     tideSeen({ placeId: place }, at, seed),
     yearSeen({ placeId: place }, at, seed),
     ...skySeen(at, seed),

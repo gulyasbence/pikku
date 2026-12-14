@@ -40,6 +40,7 @@ import {
   POST_REST_MS,
   REPLIES_PER_DAY,
 } from "../../world/posts.ts";
+import { listed as inWords } from "../../world/surroundings.ts";
 import type { TideState } from "../../world/tide.ts";
 import { tellPikku } from "../../world/world.ts";
 import { isNumber, isText, readRecord } from "../json.ts";
@@ -93,7 +94,7 @@ const placeLine = (id: PlaceId): string => {
   return `- ${id}: ${place.name}. ${place.blurb}${cover} Using it means "${kind}", which is good for ${use.serves} and takes ${describeSpan(use.seconds * SECOND)}.${living}`;
 };
 
-export const PLACE_LIST = `The island's places, and the one thing each is for:
+export const PLACE_LIST = `The island map shows what each place is for, even where you have never been:
 ${PLACE_IDS.map(placeLine).join("\n")}`;
 
 /** What this Pikku can do that not every Pikku can. */
@@ -494,6 +495,39 @@ const describeHome = ({ nearby, stored, place }: Observation): string[] => {
   return lines;
 };
 
+/** Knowing of a place on the map is different from having been there. */
+const describeUnfamiliar = ({
+  unvisited,
+  changed,
+  offTrack,
+}: Observation["unfamiliar"]): string[] => {
+  const lines: string[] = [];
+
+  if (unvisited.length > 0) {
+    lines.push(
+      `You haven't been to ${inWords(unvisited.map((id) => PLACES[id].name))} yet.`
+    );
+  }
+
+  if (changed.length > 0) {
+    const places = changed.map((id) =>
+      isPlaceId(id) ? PLACES[id].name : LANDMARKS[id].name
+    );
+
+    lines.push(
+      `There's something new you haven't seen up close at ${inWords(places)}.`
+    );
+  }
+
+  if (offTrack.length > 0) {
+    lines.push(
+      `Something has changed off the track from ${inWords(offTrack.map((id) => PLACES[id].name))}.`
+    );
+  }
+
+  return lines;
+};
+
 /** One turn's message: the state of things, in a few short lines. */
 export const describeObservation = (observation: Observation): string => {
   const { use } = observation;
@@ -567,6 +601,7 @@ export const describeObservation = (observation: Observation): string => {
     ...describeX(observation.x),
     ...describeMail(observation.mail),
     ...(observation.flag ? [FLAG_UP] : []),
+    ...describeUnfamiliar(observation.unfamiliar),
     ...describeNews(observation.news.map(tellPikku))
   );
 

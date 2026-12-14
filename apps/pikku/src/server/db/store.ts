@@ -1,4 +1,7 @@
 import type { ActionResult } from "../../world/actions.ts";
+import { HOME } from "../../world/actions.ts";
+import { familiarWith } from "../../world/familiarity.ts";
+import { PLACE_IDS, PLACES } from "../../world/map.ts";
 import { NOTHING_FOUND } from "../../world/world.ts";
 import type { World, WorldEvent, WorldEventKind } from "../../world/world.ts";
 import type { ClockAnchor } from "../clock-anchor.ts";
@@ -499,13 +502,50 @@ const saveState = <Table extends StateTable>(
   );
 };
 
+/**
+ * Before visits were kept, a stop left an arrival in the diary, even
+ * when Pikku said nothing. Only those exact records and where thoughts
+ * were had count. A mention of a place in somebody's words never does.
+ */
+const visitsInDiary = (sql: SqlStorage, world: World): World["familiar"] => {
+  const visits = new Set(
+    sql
+      .exec<{ place: string }>(
+        `SELECT place FROM thoughts
+       UNION SELECT text FROM events WHERE kind = 'arrived'`
+      )
+      .toArray()
+      .map(({ place }) => place)
+  );
+
+  const visited = PLACE_IDS.filter(
+    (id) =>
+      id === HOME ||
+      id === world.creature.activity.placeId ||
+      visits.has(id) ||
+      visits.has(`Pikku reached ${PLACES[id].name}.`)
+  );
+
+  return familiarWith([...visited, ...world.found]);
+};
+
 /** A world saved before a field was added is given that field's default. */
 export const loadWorld = (sql: SqlStorage): World | null => {
   const stored: World | null = loadState(sql, "world");
 
-  return stored === null
-    ? null
-    : { ...NOTHING_FOUND, ...stored, display: stored.display ?? [] };
+  if (stored === null) {
+    return null;
+  }
+
+  const world = { ...NOTHING_FOUND, ...stored, display: stored.display ?? [] };
+
+  // Read the old diary once, including for a Pikku asleep through an update.
+  if (world.familiar === undefined) {
+    world.familiar = visitsInDiary(sql, world);
+    saveState(sql, "world", world);
+  }
+
+  return world;
 };
 
 export const saveWorld = (sql: SqlStorage, world: World): void => {

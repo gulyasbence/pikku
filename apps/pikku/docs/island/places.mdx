@@ -76,6 +76,17 @@ A walk to somewhere further off takes the shortest way along the tracks. The lon
 
 Walking is tiring. Rest runs down twice as fast on the move.
 
+## Familiar places
+
+Pikku starts at home in the Hollow. Each time Pikku reaches somewhere for the first time, the world keeps a record of what was there. This gives Pikku a way to [notice additions](/docs/mind/turns#what-is-new-to-pikku) on a later day, even after a restart.
+
+- A place added to the map is somewhere Pikku has never visited. No announcement is needed.
+- A new thing at a familiar place or a landmark Pikku has found stays new until Pikku sees it. A [look round](/docs/island/actions#what-pikku-sees) takes in everything there. A wander round the place takes in just three things, and anything it missed stays new.
+- A change of neighbours, a new use for a place or a new spot to put something out comes to light on arrival or on a look round. Pikku can also meet the neighbours by sitting with them, or try the new use while already there.
+- If a landmark turns up off a familiar track, Pikku hears that something has changed off the track and where, only while a wander would find it. What it is stays hidden until then.
+
+The record belongs to the world. In a world that predates it, the first start takes the places from the diary's arrivals and the places where Pikku had a thought, along with home, the current place and the landmarks already found. What stands there at that point counts as familiar.
+
 ## Off the tracks
 
 Seven things stand on the island away from the tracks. These are the landmarks. No track leads to one and none is for anything: each is a short walk over open ground from one of the places.
@@ -107,3 +118,5 @@ The first six are scenery the island already had. A look round from the place ta
 ## Where it is written
 
 The places and tracks are in `src/world/map.ts`, the landmarks in `src/world/landmarks.ts`, and what each place is for in `src/world/activities.ts`. All of it is plain data. The viewer reads the same files to know where to stand Pikku, so the picture and the simulation cannot disagree.
+
+`src/world/familiarity.ts` compares those records and the surroundings with what Pikku knows. Give each new thing in `STANDING` or `STANDING_OUT` in `src/world/surroundings.ts` a key of its own where it stands. Keep the key when editing the words. Weather, light, the seasons and the tide come and go without changing what is familiar.

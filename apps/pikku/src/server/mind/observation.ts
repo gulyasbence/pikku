@@ -20,6 +20,7 @@ import { animalsAt } from "../../world/animals.ts";
 import type { DayPhase } from "../../world/clock.ts";
 import { SECOND, bedtimeAt, dayPhase, formatClock } from "../../world/clock.ts";
 import { dayNumber } from "../../world/creature.ts";
+import { addedNear, changedAt } from "../../world/familiarity.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
 import { AT_SPOT } from "../../world/home.ts";
 import type { Displayed, Piece } from "../../world/home.ts";
@@ -129,6 +130,12 @@ export interface Observation {
   } | null;
   /** Every landmark Pikku has come across, in the order they were found. */
   found: LandmarkId[];
+  /** Where Pikku has never been, and where there is something new to see. */
+  unfamiliar: {
+    unvisited: PlaceId[];
+    changed: (PlaceId | LandmarkId)[];
+    offTrack: PlaceId[];
+  };
   /**
    * Every other place, with how long the walk there takes. Out at a
    * landmark, the place it is off the track from is among them.
@@ -245,6 +252,25 @@ const wanderFrom = (
   };
 };
 
+/**
+ * A new landmark off a familiar track can be noticed only while a wander
+ * would find it. All the mind gets is where the track is.
+ */
+const unfamiliar = (world: World, at: number): Observation["unfamiliar"] => ({
+  unvisited: PLACE_IDS.filter((place) => !world.familiar[place]),
+  changed: [...PLACE_IDS, ...world.found].filter((site) =>
+    changedAt(world.familiar, site)
+  ),
+  offTrack: PLACE_IDS.filter((place) =>
+    landmarksNear(place).some(
+      (id) =>
+        addedNear(world.familiar, id) &&
+        !world.found.includes(id) &&
+        wanderLeadsTo(world, place, at)?.landmark === id
+    )
+  ),
+});
+
 /** Builds the observation for a world that has already been brought up to `at`. */
 export const observe = (
   world: World,
@@ -291,6 +317,7 @@ export const observe = (
     ),
     energy: energyOf(creature),
     found: [...world.found],
+    unfamiliar: unfamiliar(world, at),
     heartbeat,
     known: [],
     landmark: out ?? null,

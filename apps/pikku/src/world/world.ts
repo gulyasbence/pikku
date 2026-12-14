@@ -2,6 +2,8 @@ import type { Activity } from "./activities.ts";
 import type { Creature } from "./creature.ts";
 import { advanceCreature } from "./creature.ts";
 import { describeDone, describeSeen } from "./describe.ts";
+import type { Familiar } from "./familiarity.ts";
+import { familiarWith, notice } from "./familiarity.ts";
 import type { Displayed } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 
@@ -30,6 +32,8 @@ export interface World {
   said: Said | null;
   /** The landmarks Pikku has come across, in the order they were found. */
   found: LandmarkId[];
+  /** Where Pikku has been and what was there. */
+  familiar: Familiar;
   /** The day, by the clock, that Pikku last came across one. Null before the first. */
   foundOn: number | null;
 }
@@ -92,6 +96,7 @@ const STARTING_NEED = 0.8;
 export const createWorld = (seed: number, at: number): World => ({
   cooldowns: {},
   display: [],
+  familiar: familiarWith(["hollow"]),
   creature: {
     activity: { endsAt: null, kind: "idle", placeId: "hollow", startedAt: at },
     at,
@@ -134,6 +139,7 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
   );
 
   const events: WorldEvent[] = [];
+  let { familiar } = world;
 
   for (const activity of finished) {
     const text = describeDone(activity);
@@ -145,10 +151,19 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
         text,
       };
 
-      const aside = describeSeen(activity, world.seed, world.display);
-      events.push(aside === null ? event : { ...event, aside });
+      const noticed = notice(familiar, activity, world.seed);
+      ({ familiar } = noticed);
+
+      const aside = [
+        describeSeen(activity, world.seed, world.display),
+        noticed.aside,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      events.push(aside === "" ? event : { ...event, aside });
     }
   }
 
-  return { events, world: { ...world, creature } };
+  return { events, world: { ...world, creature, familiar } };
 };
