@@ -66,6 +66,19 @@ describe("the check on Pikku's words", () => {
     await expect(createModerator(client)("Something.")).resolves.toBeFalsy();
   });
 
+  it("requires an explicit verdict on every part of words and pictures", async () => {
+    const client: ModerationClient = {
+      moderations: {
+        create: () => Promise.resolve({ results: [{ flagged: false }, {}] }),
+      },
+    };
+
+    await expect(createModerator(client)("Something.")).resolves.toBeFalsy();
+    await expect(
+      createPictureModerator(client)("data:image/jpeg;base64,AAAA")
+    ).resolves.toBeFalsy();
+  });
+
   it("fails words when the endpoint cannot be reached", async () => {
     const client: ModerationClient = {
       moderations: { create: () => Promise.reject(new Error("Offline.")) },

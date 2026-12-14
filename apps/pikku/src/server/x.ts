@@ -1,9 +1,9 @@
 import { LOOK_BACK_MOST_HOURS } from "../world/admin.ts";
 import type { XSeen } from "../world/admin.ts";
 import { tidyWords } from "../world/gifts.ts";
-import { sameHandle, tidyHandle, withoutCodes } from "../world/posts.ts";
+import { sameHandle, tidyHandle } from "../world/posts.ts";
 import type { WorldEvent } from "../world/world.ts";
-import { clip } from "./text.ts";
+import { clip, messageWords } from "./text.ts";
 import type { Mentioned, Tokens, XAccount } from "./x-api.ts";
 
 /**
@@ -174,9 +174,6 @@ const REPOST = /^RT [@＠]/u;
 /** A name being called, anywhere in a post. */
 const CALLED = /[@＠][A-Za-z0-9_]{1,15}/gu;
 
-/** A web address. X writes every link in a post as one of its own. */
-const ADDRESS_IN_TEXT = /\b(?:https?:\/\/|www\.)\S+/giu;
-
 /** The three marks X writes in a roundabout way. */
 const ESCAPED: readonly (readonly [RegExp, string])[] = [
   [/&lt;/gu, "<"],
@@ -253,15 +250,13 @@ export const asksToStop = (text: string): boolean => {
  * anything that reads as a key or the number of an account.
  */
 const wordsOf = (text: string): string => {
-  let plain = withoutCodes(
-    text.replaceAll(CALLED, " ").replaceAll(ADDRESS_IN_TEXT, " ")
-  );
+  let plain = text.replaceAll(CALLED, " ");
 
   for (const [escaped, mark] of ESCAPED) {
     plain = plain.replaceAll(escaped, mark);
   }
 
-  return tidyWords(plain);
+  return messageWords(plain);
 };
 
 /**

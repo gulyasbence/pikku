@@ -207,6 +207,16 @@ describe("sifting what the post office hands over", () => {
     expect(sifted.take && sifted.text).toBe("Look at and then send please.");
   });
 
+  it("checks the visible words for bare addresses and codes", () => {
+    const body =
+      "Rain at sea.\u200Bexample abc123abc123\u200Babc123abc123 today.";
+
+    expect(sift(letter(body), ROSTER, ME)).toMatchObject({
+      take: true,
+      text: "Rain at today.",
+    });
+  });
+
   it("lets go of a letter with nothing left in it", () => {
     expect(sift(letter("https://bad.example/x"), ROSTER, ME)).toStrictEqual({
       take: false,

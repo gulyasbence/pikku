@@ -1,5 +1,11 @@
 import type { Action, ActionResult } from "../world/actions.ts";
-import { act, labelAction, putToBed, turnBack } from "../world/actions.ts";
+import {
+  act,
+  labelAction,
+  putToBed,
+  turnBack,
+  writtenFor,
+} from "../world/actions.ts";
 import type { Activity } from "../world/activities.ts";
 import { MINUTE, SECOND, isSleepTime } from "../world/clock.ts";
 import { energyOf } from "../world/feelings.ts";
@@ -259,12 +265,15 @@ const isUnderWay = (activity: Activity, at: number): boolean =>
 
 /** The words an action carries that are Pikku's own, if it carries any. */
 const wordsOf = (action: Action): string | null => {
-  if (
-    action.type === "say" ||
-    action.type === "post" ||
-    action.type === "reply" ||
-    action.type === "write"
-  ) {
+  if (action.type === "post" || action.type === "reply") {
+    // Check what would actually be queued, once names and spacing are
+    // settled. A draft the world will refuse has no outgoing text.
+    const written = writtenFor(action);
+
+    return written.ok ? written.text : action.text;
+  }
+
+  if (action.type === "say" || action.type === "write") {
     return action.text;
   }
 

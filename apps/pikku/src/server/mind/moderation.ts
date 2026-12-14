@@ -20,13 +20,21 @@ interface PicturePart {
   image_url: { url: string };
 }
 
+/** A missing verdict in a service response must never count as approval. */
+interface Verdict {
+  flagged?: boolean;
+}
+
+const passed = (results: Verdict[]): boolean =>
+  results.length > 0 && results.every((result) => result.flagged === false);
+
 /** The one part of the OpenAI client this uses. */
 export interface ModerationClient {
   moderations: {
     create: (
       body: { input: string | PicturePart[]; model: string },
       options?: { signal?: AbortSignal }
-    ) => Promise<{ results: { flagged: boolean }[] }>;
+    ) => Promise<{ results: Verdict[] }>;
   };
 }
 
@@ -42,8 +50,7 @@ export const createModerator =
       { signal: AbortSignal.timeout(timeoutMs) }
     );
 
-    // An answer with no verdict in it is not a pass.
-    return results.length > 0 && results.every((result) => !result.flagged);
+    return passed(results);
   };
 
 /** A picture takes longer to check than a line of words. */
@@ -61,7 +68,7 @@ export const createPictureModerator =
       { signal: AbortSignal.timeout(timeoutMs) }
     );
 
-    return results.length > 0 && results.every((result) => !result.flagged);
+    return passed(results);
   };
 
 /** Whether words passed the check. A check that could not be made is a fail. */

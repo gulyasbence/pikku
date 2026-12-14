@@ -5,11 +5,10 @@ import { isDomain, pairOf } from "@pikku/mail/threads";
 import type { MailSeen } from "../world/admin.ts";
 import { NO_NAME, tidyName, tidyWords } from "../world/gifts.ts";
 import { LETTER_MAX_LENGTH } from "../world/letters.ts";
-import { withoutCodes } from "../world/posts.ts";
 import type { WorldEvent } from "../world/world.ts";
 import { REAL_DAY_MS } from "./budget.ts";
 import { whenOf } from "./gifts.ts";
-import { clip } from "./text.ts";
+import { clip, messageWords } from "./text.ts";
 
 /**
  * The rules for Pikku's post: what is kept about it, which of the letters
@@ -199,17 +198,6 @@ export type Sifted =
   | { take: false; why: Dropped }
   | { take: true; domain: string; name: string; text: string };
 
-/** A web address, which no letter should have got to the post with. */
-const ADDRESS_IN_TEXT = /\b(?:https?:\/\/|www\.)\S+/giu;
-
-/**
- * What a letter says, on one line, without any address in it or anything
- * that reads as a key or the number of an account, and with no mark that
- * could end the ones it is quoted in.
- */
-const wordsOf = (body: string): string =>
-  tidyWords(withoutCodes(body.replaceAll(ADDRESS_IN_TEXT, " ")));
-
 /**
  * Decides whether a letter the post office hands over is one to look at,
  * and tidies it if it is. Only a letter to Pikku from another creature on
@@ -232,7 +220,7 @@ export const sift = (
     return { take: false, why: "stranger" };
   }
 
-  const text = wordsOf(letter.body);
+  const text = messageWords(letter.body);
 
   return text === ""
     ? { take: false, why: "empty" }

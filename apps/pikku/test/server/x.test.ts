@@ -138,6 +138,16 @@ describe("a post that names Pikku", () => {
     });
   });
 
+  it("removes addresses and codes from the visible words", () => {
+    const text =
+      "@pikku_world hello sea.\u200Bexample abc123abc123\u200Babc123abc123 there";
+
+    expect(sift(post(text), ME)).toMatchObject({
+      take: true,
+      text: "hello there",
+    });
+  });
+
   it("loses anything that reads as a key or the number of an account", () => {
     const keyed = post(`@pikku_world is this yours? 7x${"Kp4Q".repeat(8)} ok`);
 

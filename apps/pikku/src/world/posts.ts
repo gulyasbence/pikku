@@ -60,7 +60,7 @@ const GAPS = /[\s\p{Cc}]+/gu;
  * call anyone who has not written first, so the sign goes and the name
  * stays.
  */
-const CALLING = /[@＠](?=[\p{L}\p{N}_])/gu;
+const CALLING = /(?<![@＠])[@＠]+(?=[\p{L}\p{N}_])/gu;
 
 /**
  * A web address, or anything X would draw as one: it makes a link of any

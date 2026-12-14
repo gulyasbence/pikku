@@ -31,6 +31,12 @@ describe("how much a post weighs", () => {
 });
 
 describe("the words of a post", () => {
+  it("remove every calling sign before a name in a post or reply", () => {
+    const written = { ok: true, text: "Hello Sam and Mo!" } as const;
+    expect(tidyPost("Hello @@Sam and ＠@＠Mo!")).toStrictEqual(written);
+    expect(tidyReply("@Lee Hello @＠Sam and ＠＠Mo!")).toStrictEqual(written);
+  });
+
   it("go out on one line", () => {
     expect(tidyPost("  The tide\r\nis  out.\u0007 ")).toStrictEqual({
       ok: true,

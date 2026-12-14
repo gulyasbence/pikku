@@ -3602,14 +3602,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         : null;
 
     // An answer with nothing to answer is never sent as a post of its own.
-    if (done.action.type === "post" || answers !== null) {
+    if (written.ok && (done.action.type === "post" || answers !== null)) {
       queuePost(this.#sql, {
         answers,
         at: done.at,
         callId: done.callId,
         day: dayNumber(step.world.creature, done.at),
         realAt: Date.now(),
-        text: written.ok ? written.text : done.action.text.trim(),
+        text: written.text,
       });
     }
   }

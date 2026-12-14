@@ -743,6 +743,36 @@ describe("checking Pikku's words", () => {
     expect(done.world.creature.activity.kind).toBe("making");
   });
 
+  it("checks the exact words that would go out on X", async () => {
+    const { world, loop } = fresh();
+    const checked: string[] = [];
+
+    const check: Moderate = (words) => {
+      checked.push(words);
+
+      return Promise.resolve(words !== "The tide.");
+    };
+
+    const post = scripted(
+      [{ text: "The  @tide.", type: "post" }],
+      "Fine.",
+      check
+    );
+
+    const reply = scripted(
+      [{ text: "@sam The tide.", to: "sam", type: "reply" }],
+      "Fine.",
+      check
+    );
+
+    await beat(world, loop, post.mind, START);
+    await beat(world, loop, reply.mind, START);
+
+    expect(checked.filter((words) => words === "The tide.")).toHaveLength(2);
+    expect(post.results[0]).toMatchObject({ ok: false });
+    expect(reply.results[0]).toMatchObject({ ok: false });
+  });
+
   it("never writes words that fail it for X, as a post or as an answer", async () => {
     const { world, loop } = fresh();
     const post: Action = { text: "Something unkind.", type: "post" };
