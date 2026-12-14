@@ -1,4 +1,5 @@
 import type { GiftFate, GiftKind } from "./gifts.ts";
+import type { Piece, Spot } from "./home.ts";
 import type { PlaceId } from "./map.ts";
 import type { WorldEventKind } from "./world.ts";
 
@@ -191,24 +192,18 @@ export type GiftAnswer =
   | { ok: false; why: GiftRefusal };
 
 /** One thing Pikku made at the workbench, as it is shown to anyone. */
-export interface MadeThing {
-  id: number;
-  /** What Pikku called it. */
-  title: string;
-  /** One line saying what its picture shows. */
-  shows: string;
+export interface MadeThing extends Piece {
+  /** Where the thing is now. Its picture stays in the gallery either way. */
+  spot: Spot | "stored" | "discarded";
   /** What Pikku set out to make, in Pikku's own words. */
   what: string;
-  /** How big its picture is, in pixels. */
-  width: number;
-  height: number;
   /** The world time it was finished. */
   at: number;
   day: number;
 }
 
 export interface GalleryPage {
-  /** The latest things Pikku made, newest first. */
+  /** The latest things and any older ones still out, newest first. */
   things: MadeThing[];
   /** How many things Pikku has made in all, which may be more than those. */
   total: number;

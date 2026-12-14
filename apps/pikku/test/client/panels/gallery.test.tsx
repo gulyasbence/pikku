@@ -22,6 +22,7 @@ const made = (id: number, width: number, height: number): MadeThing =>
       id,
       shows: `A test picture, number ${id}.`,
       title: `Test Thing ${id}`,
+      discarded_at: null,
       told_at: BORN + id * DAY_MS,
       what: `test thing ${id}`,
       width,
@@ -111,9 +112,7 @@ describe("the gallery's page", () => {
   it("counts all of it, and says so when it has only the latest to show", async () => {
     const within = await open({ ...TWO, total: 75 });
 
-    expect(within.textContent).toContain(
-      "75 things so far. The latest 2 are shown."
-    );
+    expect(within.textContent).toContain("75 things so far. 2 are shown here.");
     expect(said(within, "h3")).toHaveLength(2);
   });
 
@@ -123,6 +122,7 @@ describe("the gallery's page", () => {
 
     expect(said(within, "h3")).toStrictEqual(["Test Thing 2", "Test Thing 1"]);
     expect(said(newest ?? within, "p")).toStrictEqual([
+      "Put away for now.",
       "A test picture, number 2.",
       "Pikku set out to make “test thing 2”.",
     ]);

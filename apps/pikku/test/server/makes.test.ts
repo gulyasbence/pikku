@@ -67,12 +67,20 @@ describe("how a made thing is shown", () => {
       id: 3,
       shows: "A kite of green leaves on a string.",
       title: "Leaf Kite",
+      discarded_at: null,
       told_at: AT + 2 * DAY_MS,
       what: "a kite out of leaves",
       width: 800,
     };
 
+    expect(madeView(row, creature, [{ ...row, spot: "bench" }]).spot).toBe(
+      "bench"
+    );
+    expect(madeView({ ...row, discarded_at: AT }, creature).spot).toBe(
+      "discarded"
+    );
     expect(madeView(row, creature)).toMatchObject({
+      spot: "stored",
       at: AT + 2 * DAY_MS,
       height: 600,
       id: 3,

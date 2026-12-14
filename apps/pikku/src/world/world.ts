@@ -2,6 +2,7 @@ import type { Activity } from "./activities.ts";
 import type { Creature } from "./creature.ts";
 import { advanceCreature } from "./creature.ts";
 import { describeDone, describeSeen } from "./describe.ts";
+import type { Displayed } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 
 /**
@@ -14,6 +15,8 @@ export interface World {
    * a wander takes in.
    */
   seed: number;
+  /** The things Pikku has put out, at most one in each spot. */
+  display: Displayed[];
   creature: Creature;
   /** When each thing with a cooldown may next be done, by key. */
   cooldowns: Record<string, number>;
@@ -43,6 +46,7 @@ export interface Said {
 }
 
 export type WorldEventKind =
+  | "arranged"
   | "arrived"
   | "finished"
   | "gift"
@@ -87,6 +91,7 @@ const STARTING_NEED = 0.8;
 
 export const createWorld = (seed: number, at: number): World => ({
   cooldowns: {},
+  display: [],
   creature: {
     activity: { endsAt: null, kind: "idle", placeId: "hollow", startedAt: at },
     at,
@@ -140,7 +145,7 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
         text,
       };
 
-      const aside = describeSeen(activity, world.seed);
+      const aside = describeSeen(activity, world.seed, world.display);
       events.push(aside === null ? event : { ...event, aside });
     }
   }

@@ -1,3 +1,5 @@
+import type { Arrangement, Displayed, Piece } from "../../world/home.ts";
+import { MADE_RECALLED } from "../../world/made.ts";
 import type { Made } from "../jobs/maker.ts";
 import type { Finished, MadeRow, Making } from "../makes.ts";
 import type { Spend } from "../mind/mind.ts";
@@ -114,15 +116,90 @@ export const markMakeTold = (sql: SqlStorage, id: number, at: number): void => {
 };
 
 /** What Pikku has made and been told of, newest first. */
-export const madeThings = (sql: SqlStorage, limit: number): MadeRow[] =>
+export const madeThings = (
+  sql: SqlStorage,
+  limit: number,
+  display: readonly Displayed[]
+): MadeRow[] =>
   sql
     .exec<MadeRow>(
-      `SELECT id, what, title, shows, width, height, told_at FROM makes
-       WHERE status = 'done' AND told_at IS NOT NULL
-       ORDER BY id DESC LIMIT ?`,
-      limit
+      `SELECT id, what, title, shows, width, height, told_at, discarded_at FROM makes
+       WHERE status = 'done' AND told_at IS NOT NULL AND
+         (id IN (SELECT id FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+                 ORDER BY id DESC LIMIT ?)
+          OR id IN (SELECT value FROM json_each(?)))
+       ORDER BY id DESC`,
+      limit,
+      JSON.stringify(display.map(({ id }) => id))
     )
     .toArray();
+
+/**
+ * The world holds what is out. Everything else Pikku has made and heard of
+ * is in the box unless it was given up for good. Bring the most recent to
+ * the top, and turn up one older thing each day so nothing is buried forever.
+ */
+export const inBox = (
+  sql: SqlStorage,
+  display: readonly Displayed[],
+  day: number
+): Piece[] => {
+  const out = JSON.stringify(display.map(({ id }) => id));
+
+  const available = `FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+    AND picture IS NOT NULL AND discarded_at IS NULL
+    AND id NOT IN (SELECT value FROM json_each(?))`;
+
+  const pieces = `SELECT id, title, shows, width, height ${available}
+    ORDER BY COALESCE(stored_at, told_at) DESC, id DESC`;
+
+  const top = sql
+    .exec<Pick<Piece, keyof Piece>>(`${pieces} LIMIT ?`, out, MADE_RECALLED)
+    .toArray();
+
+  if (top.length === MADE_RECALLED) {
+    const older =
+      sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${available}`, out).one()
+        .n - MADE_RECALLED;
+
+    if (older > 0) {
+      top.push(
+        sql
+          .exec<Pick<Piece, keyof Piece>>(
+            `${pieces} LIMIT 1 OFFSET ?`,
+            out,
+            MADE_RECALLED + ((day - 1) % older)
+          )
+          .one()
+      );
+    }
+  }
+
+  return top;
+};
+
+/** Called inside the same transaction as the action and the new world. */
+export const putAway = (
+  sql: SqlStorage,
+  before: readonly Displayed[],
+  action: Arrangement,
+  at: number
+): void => {
+  if (action.to === "discard") {
+    sql.exec("UPDATE makes SET discarded_at = ? WHERE id = ?", at, action.id);
+
+    return;
+  }
+
+  const id =
+    action.to === "store"
+      ? action.id
+      : before.find(({ spot }) => spot === action.to)?.id;
+
+  if (id !== undefined) {
+    sql.exec("UPDATE makes SET stored_at = ? WHERE id = ?", at, id);
+  }
+};
 
 /** How many things Pikku has made and been told of, in all. */
 export const madeCount = (sql: SqlStorage): number =>
@@ -150,7 +227,14 @@ export const thingMadeOn = (sql: SqlStorage, day: number): string | null =>
 
 /** What the last few things Pikku made are called, newest first. */
 export const madeTitles = (sql: SqlStorage, limit: number): string[] =>
-  madeThings(sql, limit).map((row) => row.title);
+  sql
+    .exec<{ title: string }>(
+      `SELECT title FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+     ORDER BY id DESC LIMIT ?`,
+      limit
+    )
+    .toArray()
+    .map(({ title }) => title);
 
 /**
  * Where the picture of a made thing is kept, if it may be shown: only once

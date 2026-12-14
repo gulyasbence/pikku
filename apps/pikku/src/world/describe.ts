@@ -2,6 +2,8 @@ import type { Activity, ActivityKind } from "./activities.ts";
 import { animalsAt } from "./animals.ts";
 import { DAY_MS, describeSpan } from "./clock.ts";
 import type { DayPhase } from "./clock.ts";
+import { AT_SPOT } from "./home.ts";
+import type { Displayed } from "./home.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import type { Place } from "./map.ts";
 import { PLACES } from "./map.ts";
@@ -136,10 +138,25 @@ export const describeDone = (activity: Activity): string | null =>
  */
 export const describeSeen = (
   activity: Activity,
-  seed: number
+  seed: number,
+  display: readonly Displayed[] = []
 ): string | null => {
   if (activity.kind === "inspecting") {
-    return lookAround(activity, activity.startedAt, seed);
+    const seen = lookAround(activity, activity.startedAt, seed);
+
+    const here = display.filter(
+      ({ spot }) =>
+        activity.landmark === undefined &&
+        AT_SPOT[spot].place === activity.placeId
+    );
+
+    return [
+      seen,
+      ...here.map(
+        ({ title, spot, shows }) =>
+          `“${title}” is ${AT_SPOT[spot].words}. ${shows}`
+      ),
+    ].join(" ");
   }
 
   if (activity.kind === "wandering") {

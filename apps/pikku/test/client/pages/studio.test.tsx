@@ -413,6 +413,16 @@ describe("what the studio's address asks for", () => {
     );
   });
 
+  it("can put a print in each spot without asking a running Pikku", async () => {
+    const { state } = await open("?display=on&place=hollow");
+    expect(state.display?.map(({ spot }) => spot)).toStrictEqual([
+      "bedside",
+      "mat",
+      "bench",
+      "door",
+    ]);
+  });
+
   it("is letters from other creatures waiting in the letterbox, with no gift beside them", async () => {
     const { state } = await open("?letters=3&place=office");
 

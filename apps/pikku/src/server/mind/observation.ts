@@ -21,6 +21,8 @@ import type { DayPhase } from "../../world/clock.ts";
 import { SECOND, bedtimeAt, dayPhase, formatClock } from "../../world/clock.ts";
 import { dayNumber } from "../../world/creature.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
+import { AT_SPOT } from "../../world/home.ts";
+import type { Displayed, Piece } from "../../world/home.ts";
 import type { LandmarkId, Walk } from "../../world/landmarks.ts";
 import {
   dryFor,
@@ -144,6 +146,9 @@ export interface Observation {
   lasting: string[];
   /** What the last few things Pikku made are called, newest first. */
   made: string[];
+  /** What Pikku has put out where it is, and what the box turns up. */
+  nearby: Displayed[];
+  stored: Piece[];
   /**
    * What the thing Pikku made today is called, if today's thing is made.
    * It is told wherever Pikku is, and memory fills it in.
@@ -161,6 +166,7 @@ export type Remembered = Pick<Observation, "recalled" | "known"> &
       | "lasting"
       | "made"
       | "madeToday"
+      | "stored"
       | "mail"
       | "wondering"
       | "wonders"
@@ -289,6 +295,10 @@ export const observe = (
     known: [],
     landmark: out ?? null,
     made: [],
+    nearby: world.display.filter(
+      ({ spot }) => !away && AT_SPOT[spot].place === place
+    ),
+    stored: [],
     madeToday: null,
     lookReadyInSeconds: toSeconds(
       (world.cooldowns[inspectKeyFor(out ?? place)] ?? 0) - at

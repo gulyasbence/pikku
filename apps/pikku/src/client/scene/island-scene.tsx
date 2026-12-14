@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { hourOfDay } from "../../world/clock.ts";
 import { advanceCreature } from "../../world/creature.ts";
+import { AT_SPOT } from "../../world/home.ts";
 import type { PlaceId } from "../../world/map.ts";
 import { PLACES, PLACE_IDS } from "../../world/map.ts";
 import { moonAt } from "../../world/moon.ts";
@@ -473,6 +474,7 @@ export const IslandScene = ({
           calm: stillness.matches,
           ferry: ferryAt(current.activity, now),
           gifts: gifts ?? [],
+          display: latest.current.display,
           letters: letters ?? 0,
           ...seaSky,
           hour,
@@ -601,6 +603,13 @@ export const IslandScene = ({
           {overhead}
         </div>
       )}
+      <ul aria-label="Things Pikku has put out" className="sr-only">
+        {state.display?.map(({ id, title, spot, shows }) => (
+          <li key={id}>
+            {title} {AT_SPOT[spot].words}. {shows}
+          </li>
+        ))}
+      </ul>
       {gifts.length > 0 ? (
         <ul aria-label="Gifts and letters on the island" className="sr-only">
           {gifts.map((line) => (

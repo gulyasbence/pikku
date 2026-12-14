@@ -909,6 +909,7 @@ components:
           type: string
           enum:
             - thought
+            - arranged
             - arrived
             - finished
             - gift
@@ -1092,8 +1093,12 @@ components:
 
     MadeThing:
       type: object
-      required: [id, title, shows, what, width, height, at, day]
+      required: [id, title, shows, what, width, height, at, day, spot]
       properties:
+        spot:
+          type: string
+          enum: [bedside, mat, bench, door, stored, discarded]
+          description: The current spot in the Hollow (bedside or mat) or Shed (bench or door), or whether the thing is put away or gone for good.
         id:
           type: integer
         title:
@@ -1124,7 +1129,7 @@ components:
       properties:
         things:
           type: array
-          description: The latest 60 things Pikku made, newest first.
+          description: The latest 60 things Pikku made and any older ones still on display, newest first.
           items:
             $ref: "#/components/schemas/MadeThing"
         total:

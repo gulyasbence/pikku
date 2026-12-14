@@ -1,5 +1,5 @@
 import type { GalleryPage, MadeThing } from "../../world/pages.ts";
-import { countMade, describeMade } from "../gallery/words.ts";
+import { countMade, describeMade, describeSpot } from "../gallery/words.ts";
 import { usePage } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
 import { Intro, LINE, SMALL, Stamp } from "./page.tsx";
@@ -41,6 +41,9 @@ const Thing = ({ thing }: ThingProps) => (
       <h3 className="font-hand text-forest text-lg/[1.2] font-bold text-balance">
         {thing.title}
       </h3>
+      <p className={`${SMALL} text-forest font-semibold`}>
+        {describeSpot(thing)}
+      </p>
       <p className={`${LINE} text-ink`}>{thing.shows}</p>
       <p className={`${SMALL} text-ink/70 tabular-nums`}>
         {describeMade(thing)}
@@ -86,7 +89,8 @@ export const Gallery = () => {
       <Intro stamp={null}>
         Now and then Pikku makes something at the workbench in the Shed, out of
         whatever is lying about. Pikku decides what to make, and a model draws a
-        picture of it from Pikku&rsquo;s words.
+        picture of it from Pikku&rsquo;s words. Some things find a place in the
+        Hollow or the Shed.
       </Intro>
       {loaded.status === "loading" ? <Note>Looking&hellip;</Note> : null}
       {loaded.status === "failed" || loaded.status === "missing" ? (

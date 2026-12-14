@@ -10,11 +10,14 @@ import {
   SRGBColorSpace,
   Sprite,
   SpriteMaterial,
+  TextureLoader,
 } from "three";
 import type { Material } from "three";
 
 import type { GiftOnMap } from "../../world/gifts.ts";
 import { waitingIn } from "../../world/gifts.ts";
+import type { Displayed } from "../../world/home.ts";
+import { createDisplay } from "./display.ts";
 import { buildFerry } from "./ferry.ts";
 import type { Ferry } from "./ferry.ts";
 import type { Ground } from "./ground.ts";
@@ -41,6 +44,7 @@ export interface Living {
   ferry: Ferry | null;
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
+  display: readonly Displayed[];
   /** How many letters from other creatures are waiting at the Post Office. */
   letters: number;
   /** How high the sea stands above its middle height, in metres. */
@@ -49,6 +53,7 @@ export interface Living {
 
 export interface Life {
   group: Group;
+  dispose: () => void;
   /** Moves everything on. */
   update: (living: Living, seconds: number) => void;
 }
@@ -341,7 +346,31 @@ export const createLife = (ground: Ground, matte: Material): Life => {
     stood.at[2]
   );
 
-  group.add(ferry, boat, gifts, tag.sprite, ...floating, ...ripples);
+  const loader = new TextureLoader();
+
+  const display = createDisplay(ground, matte, (id) => {
+    // The studio has no maker. Let it borrow the notebook's stamps.
+    if (import.meta.env.DEV && id < 0) {
+      const stamp =
+        id % 2 === 0
+          ? new URL("../panels/stamps/lookout.webp", import.meta.url)
+          : new URL("../panels/stamps/pikku-portrait.webp", import.meta.url);
+
+      return loader.load(stamp.href);
+    }
+
+    return loader.load(`/api/gallery/${id}.png`);
+  });
+
+  group.add(
+    ferry,
+    boat,
+    gifts,
+    tag.sprite,
+    display.group,
+    ...floating,
+    ...ripples
+  );
 
   const moveFerry = (at: Ferry | null, seconds: number, sea: number): void => {
     ferry.visible = at !== null;
@@ -449,7 +478,9 @@ export const createLife = (ground: Ground, matte: Material): Life => {
 
   return {
     group,
+    dispose: () => display.show([]),
     update: (living, seconds) => {
+      display.show(living.display);
       moveFerry(living.ferry, seconds, living.sea);
       moveBoat(seconds, living.sea);
       layGifts(living.gifts, living.letters);

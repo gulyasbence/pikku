@@ -125,7 +125,7 @@ Everything is in the Durable Object's SQLite storage. Each step of a turn is sav
 
 | Table | What it holds |
 | --- | --- |
-| `world` | The world as it is: one row |
+| `world` | The world as it is, including what Pikku has put out in the Hollow and the Shed, in one row |
 | `loop` | The loop's own state: when the next heartbeat is due, the news the mind has not yet heard, a turn that is under way |
 | `clock` | The moment the island's clock is counted on from. It only matters in development, where the clock's speed gets changed |
 | `events` | Everything that has happened, for the diary |
@@ -141,7 +141,7 @@ Everything is in the Durable Object's SQLite storage. Each step of a turn is sav
 | `reads` | Each thing Pikku looked up, and what came back |
 | `interests` | What Pikku is curious about, and how many days each subject has come up on |
 | `gifts` | What visitors have left, and what became of each |
-| `makes` | What Pikku has made, and each attempt that did not come together |
+| `makes` | What Pikku has made, when a thing was put away or let go, and each attempt that did not come together |
 | `x` | Pikku's sign-in at X: the account, its tokens, a sign-in that is under way and the last thing that went wrong. One row, shown to nobody |
 | `x_posts` | What Pikku has written for X, and what became of each |
 | `x_mentions` | What has been written to Pikku on X, and what became of each. Kept for thirty days, and what was let go is kept without its words |

@@ -19,6 +19,7 @@ import {
 import type { BufferGeometry } from "three";
 
 import type { GiftOnMap } from "../../world/gifts.ts";
+import type { Displayed } from "../../world/home.ts";
 import type { Point } from "../../world/map.ts";
 import type { Weather } from "../../world/weather.ts";
 import type { Year } from "../../world/year.ts";
@@ -70,6 +71,7 @@ export interface View {
   ferry: Ferry | null;
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
+  display: readonly Displayed[] | undefined;
   /** How many letters from other creatures are waiting at the Post Office. */
   letters: number;
   /** How high the tide is, from -1 at the lowest there is to 1 at the highest. */
@@ -604,6 +606,7 @@ export const createStage = (
 
   return {
     dispose: () => {
+      life.dispose();
       clouds.dispose();
       critters.dispose();
       rain.dispose();
@@ -680,7 +683,7 @@ export const createStage = (
       });
       fish.update(seconds, now.lamps, view.tide);
       wind.update(view.weather, seconds, elapsed, view.calm);
-      life.update({ ...view, sea }, seconds);
+      life.update({ ...view, display: view.display ?? [], sea }, seconds);
       rain.update({
         distance: looking.distance,
         seconds,

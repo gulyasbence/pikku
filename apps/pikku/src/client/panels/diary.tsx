@@ -1,6 +1,7 @@
 import {
   AtSign,
   Hammer,
+  House,
   Mail,
   MessageCircle,
   Search,
@@ -32,6 +33,7 @@ const REFRESH_MS = 15_000;
  * that came for Pikku from another creature and one that Pikku posted.
  */
 const MARKS: ReadonlyMap<DiaryEntry["kind"], LucideIcon> = new Map([
+  ["arranged", House],
   ["letter", Mail],
   ["made", Hammer],
   ["mailed", Stamp],

@@ -1,6 +1,7 @@
 import { MAKE_PLACE } from "../world/activities.ts";
 import type { Creature } from "../world/creature.ts";
 import { dayNumber } from "../world/creature.ts";
+import type { Displayed } from "../world/home.ts";
 import { PLACES } from "../world/map.ts";
 import type { MadeThing } from "../world/pages.ts";
 import type { WorldEvent } from "../world/world.ts";
@@ -46,6 +47,7 @@ export type MadeRow = {
   width: number;
   height: number;
   told_at: number;
+  discarded_at: number | null;
 };
 
 /** The page that shows what Pikku has made. */
@@ -77,7 +79,15 @@ export const newsOfMake = (finished: Finished, at: number): WorldEvent => {
   };
 };
 
-export const madeView = (row: MadeRow, creature: Creature): MadeThing => ({
+export const madeView = (
+  row: MadeRow,
+  creature: Creature,
+  display: readonly Displayed[] = []
+): MadeThing => ({
+  spot:
+    row.discarded_at === null
+      ? (display.find(({ id }) => id === row.id)?.spot ?? "stored")
+      : "discarded",
   at: row.told_at,
   day: dayNumber(creature, row.told_at),
   height: row.height,

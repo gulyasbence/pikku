@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
-import { countMade, describeMade } from "../../src/client/gallery/words.ts";
+import {
+  countMade,
+  describeMade,
+  describeSpot,
+} from "../../src/client/gallery/words.ts";
 import type { MadeThing } from "../../src/world/pages.ts";
 
 const KITE: MadeThing = {
@@ -8,6 +12,7 @@ const KITE: MadeThing = {
   day: 3,
   height: 600,
   id: 1,
+  spot: "stored",
   shows: "A kite of green leaves on a string.",
   title: "Leaf Kite",
   what: "a kite out of leaves",
@@ -21,11 +26,19 @@ describe("the words beside something Pikku made", () => {
     );
   });
 
+  it("names the place and distinguishes the box from letting go", () => {
+    expect(describeSpot({ ...KITE, spot: "bedside" })).toContain(
+      "bed in the Hollow"
+    );
+    expect(describeSpot(KITE)).toBe("Put away for now.");
+    expect(describeSpot({ ...KITE, spot: "discarded" })).toBe(
+      "Pikku let this one go."
+    );
+  });
+
   it("count the things in plain words", () => {
     expect(countMade(1)).toBe("One thing so far.");
     expect(countMade(12)).toBe("12 things so far.");
-    expect(countMade(61, 60)).toBe(
-      "61 things so far. The latest 60 are shown."
-    );
+    expect(countMade(61, 60)).toBe("61 things so far. 60 are shown here.");
   });
 });

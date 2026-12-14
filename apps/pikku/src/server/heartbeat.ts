@@ -543,7 +543,10 @@ const takeTurn = async (
   // Saved before the mind is asked, so a restart knows a turn was under way.
   save(begun, null, null);
 
-  const perform = async (call: ActionCall): Promise<ActionResult> => {
+  const perform = async (
+    call: ActionCall,
+    stored: Observation["stored"]
+  ): Promise<ActionResult> => {
     // A call that was carried out before a restart gets the answer it got then.
     const before = progress.resultOf(call.id);
 
@@ -576,7 +579,7 @@ const takeTurn = async (
     }
 
     if (fit) {
-      const outcome = act(current, action, at);
+      const outcome = act(current, action, at, stored);
 
       // What the world allows may still be out of reach. The world's own
       // refusal comes first, and one from outside it leaves the world as it
@@ -610,7 +613,7 @@ const takeTurn = async (
 
     const turn = await withinTime(
       mind,
-      mind.takeTurn(shown, perform, signal),
+      mind.takeTurn(shown, (call) => perform(call, shown.stored), signal),
       signal
     );
 

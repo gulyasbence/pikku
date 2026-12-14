@@ -410,6 +410,10 @@ const MIGRATIONS: readonly string[] = [
     told_at INTEGER
   );
   `,
+  `
+  ALTER TABLE makes ADD COLUMN stored_at INTEGER;
+  ALTER TABLE makes ADD COLUMN discarded_at INTEGER;
+  `,
 ];
 
 /**
@@ -499,7 +503,9 @@ const saveState = <Table extends StateTable>(
 export const loadWorld = (sql: SqlStorage): World | null => {
   const stored: World | null = loadState(sql, "world");
 
-  return stored === null ? null : { ...NOTHING_FOUND, ...stored };
+  return stored === null
+    ? null
+    : { ...NOTHING_FOUND, ...stored, display: stored.display ?? [] };
 };
 
 export const saveWorld = (sql: SqlStorage, world: World): void => {

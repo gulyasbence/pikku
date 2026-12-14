@@ -11,6 +11,7 @@ import {
 } from "../../world/clock.ts";
 import { placeOf } from "../../world/describe.ts";
 import { LETTERBOX_PLACE } from "../../world/gifts.ts";
+import { SPOTS } from "../../world/home.ts";
 import type { LandmarkId } from "../../world/landmarks.ts";
 import {
   LANDMARKS,
@@ -188,6 +189,7 @@ interface Setting {
   zoom: number;
   /** Whether a few things have been left at the place. */
   gifts: boolean;
+  display: boolean;
   /** How many letters from other creatures are waiting in the letterbox. */
   letters: number;
   /** How much work goes into each frame. */
@@ -205,6 +207,7 @@ const readSetting = (search: string): Setting => {
     doing: oneOf(KINDS, asked.get("doing"), "idle"),
     hour: numberOr(asked.get("hour"), 10),
     gifts: asked.get("gifts") === "on",
+    display: asked.get("display") === "on",
     landmark: LANDMARK_IDS.find((id) => id === asked.get("landmark")) ?? null,
     letters: Math.max(0, Math.round(numberOr(asked.get("letters"), 0))),
     month: monthAsked(asked.get("month")),
@@ -328,6 +331,16 @@ export const Studio = () => {
         },
       },
       events: [],
+      display: setting.display
+        ? SPOTS.map((spot, index) => ({
+            spot,
+            id: -1 - index,
+            title: "Studio print",
+            shows: "A stamp from the notebook.",
+            width: 400,
+            height: 400,
+          }))
+        : [],
       gifts: setting.gifts
         ? [
             { id: "a", kind: "note", place: LETTERBOX_PLACE, state: "waiting" },
@@ -446,6 +459,14 @@ export const Studio = () => {
         <label className="flex items-center gap-2 pb-1.5 text-sm/6 font-medium text-stone-700">
           <input defaultChecked={setting.gifts} name="gifts" type="checkbox" />
           Gifts
+        </label>
+        <label className="flex items-center gap-2 pb-1.5 text-sm/6 font-medium text-stone-700">
+          <input
+            defaultChecked={setting.display}
+            name="display"
+            type="checkbox"
+          />
+          On display
         </label>
         <button
           className="rounded-full bg-stone-950 px-4 py-1.5 text-sm/6 font-medium text-white"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Schema } from "../../src/server/json.ts";
+import { cueOf } from "../../src/server/memory/cue.ts";
 import {
   ACTION_NAMES,
   ANSWER_SCHEMA,
@@ -45,6 +46,52 @@ describe("what the model is told", () => {
   it("names every place in the instructions", () => {
     for (const place of PLACE_IDS) {
       expect(INSTRUCTIONS).toContain(`- ${place}: `);
+    }
+  });
+
+  it("only offers spots here and identifies work by number, even with the same title", () => {
+    const world = createWorld(1, START);
+
+    const kite = {
+      id: 1,
+      title: "Leaf Kite",
+      shows: "Leaves on string.",
+      width: 600,
+      height: 600,
+    };
+
+    world.display = [
+      { ...kite, spot: "bedside" },
+      { ...kite, id: 3, spot: "door", title: "Small Frog" },
+    ];
+    const seen = observe(world, START, 1, []);
+    const text = describeObservation({ ...seen, stored: [{ ...kite, id: 2 }] });
+
+    expect(text).toContain(
+      "bedside (beside the bed in the Hollow): #1 “Leaf Kite”"
+    );
+    expect(text).toContain("mat (by the striped mat in the Hollow): empty");
+    expect(text).toContain("In reach in your box: #2 “Leaf Kite”");
+    expect(text).not.toContain("Small Frog");
+    expect(cueOf(seen)).toContain("Leaf Kite");
+    expect(cueOf(seen)).not.toContain("Small Frog");
+    expect(describeObservation(seen)).not.toContain("In reach in your box");
+    world.creature.activity.landmark = "wall";
+    expect(observe(world, START, 2, []).nearby).toStrictEqual([]);
+  });
+
+  it("accepts a whole piece number and a known destination only", () => {
+    expect(parseAction("arrange", { id: 1, to: "bench" })).toStrictEqual({
+      ok: true,
+      value: { type: "arrange", id: 1, to: "bench" },
+    });
+
+    for (const id of [-1, 1.5, 0, 1e30, "1", null]) {
+      expect(parseAction("arrange", { id, to: "store" }).ok).toBeFalsy();
+    }
+
+    for (const to of ["garage", "__proto__", 5, null]) {
+      expect(parseAction("arrange", { id: 1, to }).ok).toBeFalsy();
     }
   });
 
@@ -1176,6 +1223,7 @@ describe("the form an answer must take", () => {
       ["action"],
       ["action", "topic"],
       ["action", "what"],
+      ["action", "id", "to"],
       ["action", "text"],
       ["action", "minutes"],
     ]);

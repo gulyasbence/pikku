@@ -361,6 +361,7 @@ export const noTools = (): ToolReply => ({
 
 /** The news that is kept whole, each for itself, for the rest of the day. */
 const KEPT_WHOLE: ReadonlySet<WorldEventKind> = new Set([
+  "arranged",
   "gift",
   "happened",
   "made",

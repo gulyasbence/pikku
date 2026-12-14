@@ -54,6 +54,7 @@ import {
   tidyName,
   tidyNote,
 } from "../world/gifts.ts";
+import { spotsAt } from "../world/home.ts";
 import { LETTERS_PER_DAY } from "../world/letters.ts";
 import { MADE_RECALLED, MADE_TYPE } from "../world/made.ts";
 import type {
@@ -160,11 +161,13 @@ import type { MakeEnd } from "./db/makes.ts";
 import {
   beginMake,
   endMake,
+  inBox,
   madeCount,
   madeThings,
   madeTitles,
   markMakeTold,
   nextMake,
+  putAway,
   queueMake,
   shownMade,
   thingMadeOn,
@@ -3339,8 +3342,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     return world === null
       ? null
       : {
-          things: madeThings(this.#sql, MADE_SHOWN).map((row) =>
-            madeView(row, world.creature)
+          things: madeThings(this.#sql, MADE_SHOWN, world.display).map((row) =>
+            madeView(row, world.creature, world.display)
           ),
           total: madeCount(this.#sql),
         };
@@ -3458,6 +3461,11 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
         if (step.done !== null) {
           recordAction(this.#sql, step.done);
+
+          if (step.done.action.type === "arrange" && step.done.result.ok) {
+            putAway(this.#sql, world.display, step.done.action, step.done.at);
+          }
+
           this.#queueLook(step);
           this.#queueMake(step);
           this.#queuePost(step);
@@ -3519,6 +3527,11 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           curious: keenest(interests, observation.day, CURIOUS_SHOWN),
           lasting: lastingOf(interests, observation.day, LASTING_SHOWN),
           made: madeTitles(this.#sql, MADE_RECALLED),
+          stored:
+            observation.landmark === null &&
+            spotsAt(observation.place).length > 0
+              ? inBox(this.#sql, world.display, observation.day)
+              : [],
           flag: inLetterbox(this.#sql) + this.#lettersIn() > 0,
           madeToday: thingMadeOn(this.#sql, observation.day),
           mail: this.#mailFor(observation),
@@ -4112,6 +4125,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       creature: world.creature,
       events: recentEvents(this.#sql, VIEWER_EVENTS),
       gifts: giftsOnMap(this.#sql, GIFTS_SHOWN),
+      display: world.display,
       letters: this.#lettersIn(),
       said: world.said,
       seed: world.seed,

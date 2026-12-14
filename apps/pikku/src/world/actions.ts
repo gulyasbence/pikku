@@ -32,6 +32,8 @@ import {
 } from "./clock.ts";
 import { REFUSAL_HIT, clampMoodBump } from "./creature.ts";
 import { describeDoing } from "./describe.ts";
+import { arrange } from "./home.ts";
+import type { Arrangement, Piece } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 import {
   LANDMARKS,
@@ -55,6 +57,7 @@ import { advanceWorld } from "./world.ts";
  * itself: it asks, and `act` either does it or refuses with a reason.
  */
 export type Action =
+  | Arrangement
   | { type: "go_to"; place: PlaceId }
   | { type: "use_place" }
   | { type: "inspect" }
@@ -126,6 +129,10 @@ export const labelAction = (action: Action): string => {
 
     case "browse": {
       return `browse "${action.topic}"`;
+    }
+
+    case "arrange": {
+      return `arrange ${action.id} ${action.to}`;
     }
 
     case "make": {
@@ -788,6 +795,51 @@ const startWrite = (
   );
 };
 
+const putInPlace = (
+  world: World,
+  action: Arrangement,
+  at: number,
+  stored: readonly Piece[]
+): Acted => {
+  const { landmark, placeId } = world.creature.activity;
+
+  if (landmark !== undefined) {
+    return refuseAway(world, landmark, at);
+  }
+
+  if (isRepetitive(world, action.type)) {
+    return refuse(
+      world,
+      at,
+      "Leave things as they are for a while.",
+      "Pikku left things as they were."
+    );
+  }
+
+  const change = arrange(world.display, stored, placeId, action);
+
+  if (!change.ok) {
+    return refuse(
+      world,
+      at,
+      change.reason,
+      "Pikku looked for a place for something and left things as they were."
+    );
+  }
+
+  return {
+    events: [{ at, kind: "arranged", link: "/gallery", text: change.text }],
+    result: { ok: true, summary: change.text },
+    world: {
+      ...world,
+      display: change.display,
+      recentActions: [...world.recentActions, action.type].slice(
+        -RECENT_ACTIONS
+      ),
+    },
+  };
+};
+
 const say = (world: World, text: string, at: number): Acted => {
   const trimmed = text.trim();
 
@@ -871,7 +923,12 @@ const startThink = (world: World, at: number): Acted => {
  * Carries out one action at the given moment, or refuses it. A refusal
  * changes nothing except Pikku's mood, which takes a knock.
  */
-export const act = (world: World, action: Action, at: number): Acted => {
+export const act = (
+  world: World,
+  action: Action,
+  at: number,
+  stored: readonly Piece[] = []
+): Acted => {
   const advanced = advanceWorld(world, at);
   const current = advanced.world;
   const { activity } = current.creature;
@@ -902,6 +959,8 @@ export const act = (world: World, action: Action, at: number): Acted => {
     acted = startWatch(current, at);
   } else if (action.type === "browse") {
     acted = startBrowse(current, action.topic, at);
+  } else if (action.type === "arrange") {
+    acted = putInPlace(current, action, at, stored);
   } else if (action.type === "make") {
     acted = startMake(current, action.what, at);
   } else if (action.type === "post" || action.type === "reply") {

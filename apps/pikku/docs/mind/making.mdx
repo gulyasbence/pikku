@@ -53,9 +53,32 @@ Once Pikku's half hour is up, the mind hears what the thing is called and what i
 
 The mind never sees the picture. It knows its own work by the two lines, and is reminded of the last three things it made whenever Pikku is at the workbench, which is how one day's thing can lead to the next. It is told there, too, what Pikku has [been curious about lately](/docs/mind/memory#what-pikku-is-curious-about).
 
+## A home of his own
+
+Pikku might put a little model of the old wall beside the bed. A fortnight later it might go back in the box, travel to the Shed and come out again by the workbench. If Pikku leaves it there, it stays there, through as many nights and restarts as go by.
+
+Once Pikku hears how a thing came out, it goes in the box. So does everything already in the gallery when an older world first gets a box. Pikku decides what to take out. Each place has room for two things.
+
+| Place      | Spot      | Where                |
+| ---------- | --------- | -------------------- |
+| The Hollow | `bedside` | Beside the bed       |
+| The Hollow | `mat`     | By the striped mat   |
+| The Shed   | `bench`   | Beside the workbench |
+| The Shed   | `door`    | By the open entrance |
+
+In either place Pikku is told what is out there, and what is within reach in the box. The last three things to go in are at the top. Each day one older thing comes to hand too, if there are any. Each has its own number so that even two with the same name can be told apart.
+
+In one turn Pikku can `arrange` one of those things. It takes the number and a spot here, or one of two words.
+
+- **A spot** sets the thing there, moving it if it was out already. Anything it replaces goes back in the box.
+- **`store`** puts a thing away. The box goes with Pikku, so this is how to take something from one place to the other.
+- **`discard`** lets a thing go for good. Its picture stays in the gallery and its story in the diary.
+
+The viewer stands the picture of each thing in a wooden frame. A look around tells Pikku what the picture shows. The names of things out where Pikku is can [bring a memory to mind](/docs/mind/memory#recall-is-plain-word-matching). The diary records each change. Visitors can see it happen, and only Pikku can move a thing.
+
 ## It goes in the gallery
 
-What Pikku has made is shown in [the gallery](/gallery), newest first, with what Pikku set out to make. The page shows the latest 60 things, and says how many there are in all. Nothing is shown before Pikku has been told of it.
+What Pikku has made is shown in [the gallery](/gallery), newest first, with what Pikku set out to make. The page shows the latest 60 things and any older ones still out. It says where each is now and how many there are in all. Nothing is shown before Pikku has been told of it.
 
 The pictures are kept in an R2 bucket, beside the pictures visitors leave that Pikku keeps.
 
@@ -66,5 +89,7 @@ Making a thing comes to about three cents, nearly all of it the container: a hos
 A bigger model draws no better and costs far more, so `MAKER_MODEL` is the small one.
 
 ## Where it is written
+
+`src/world/home.ts` keeps the rules for putting things out. The world keeps what is out by its number and spot. `src/server/db/makes.ts` keeps track of what went back in the box or was let go. The changes are saved together with the action that made them.
 
 `src/server/jobs/maker.ts` is the making session and the checks on what it returns. `src/server/pictures.ts` reads a picture end to end and keeps the picture alone.
