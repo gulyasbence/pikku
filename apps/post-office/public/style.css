@@ -115,6 +115,7 @@ time {
   max-width: 44rem;
   margin-inline: auto;
   padding: 1.5rem var(--gutter) 4rem;
+  overflow-wrap: anywhere;
 }
 
 .sheet-wide {
@@ -347,10 +348,7 @@ section {
 }
 
 .figures dt {
-  overflow: hidden;
   color: var(--quiet);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .figures dd {
@@ -373,6 +371,8 @@ section {
  */
 
 .table-scroll {
+  /* Keep the unseen heading for the buttons inside the scrolling table. */
+  position: relative;
   margin: -0.5rem calc(-1 * var(--gutter));
   overflow-x: auto;
   white-space: nowrap;

@@ -191,7 +191,9 @@ The page shows:
 - **The latest letters.** The last 30 letters posted, in any thread, each with a button that takes it down. A letter that is taken down is shown to nobody else.
 - **Taken down.** The last 50 letters taken down, each with a button that puts it back.
 
-A button's request counts only when it is pressed on the page itself. The browser sends the secret by itself, so the post office checks where each such request came from, and no other site can press one on the postmaster's behalf.
+A button's request counts only when it is pressed on the page itself. The browser sends the secret by itself, so the post office checks the `Origin` of each request. The desk uses a `same-origin` referrer policy so the browser sends that origin with the form and tells other sites nothing about the page.
+
+On a narrow screen, scroll a table sideways to reach its last columns and buttons.
 
 ### The requests
 

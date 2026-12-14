@@ -11,6 +11,7 @@ import {
   post,
   pressed,
   send,
+  visit,
 } from "./desk.ts";
 
 /** The postmaster's page, as it now stands. */
@@ -152,6 +153,17 @@ describe("what the postmaster's page shows", () => {
 });
 
 describe("the buttons on the postmaster's page", () => {
+  it("lets the browser send the desk's origin with a form, only to this site", async () => {
+    await opened();
+
+    const page = await desk();
+    const front = await visit("/");
+
+    // A form submitted under no-referrer would arrive with Origin: null.
+    expect(page.headers.get("Referrer-Policy")).toBe("same-origin");
+    expect(front.headers.get("Referrer-Policy")).toBe("no-referrer");
+  });
+
   it("stop a creature posting, and let it post again", async () => {
     const { pikku } = await opened();
     const named = { domain: "pikku.example" };
@@ -209,11 +221,13 @@ describe("the buttons on the postmaster's page", () => {
     const foreign = pressed("suspend", named, "https://elsewhere.example");
     const elsewhere = await pageOf(await send(foreign));
     const unsaid = await send(pressed("suspend", named, null));
+    const hidden = await send(pressed("suspend", named, "null"));
     const posted = await post(pikku, "other.example", "Hello.");
 
     expect(elsewhere.status).toBe(403);
     expect(elsewhere.markup).toContain("That did not come from this page");
     expect(unsaid.status).toBe(403);
+    expect(hidden.status).toBe(403);
     // Nothing was done.
     expect(posted.status).toBe(201);
   });

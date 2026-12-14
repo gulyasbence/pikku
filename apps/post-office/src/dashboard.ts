@@ -198,7 +198,7 @@ export const answerDashboard = async (asked: Asked): Promise<Response> => {
     office.latest(LATEST_SHOWN),
   ]);
 
-  return ledgerPage({
+  const page = ledgerPage({
     days: LEDGER_DAYS,
     latest,
     ledger,
@@ -206,4 +206,10 @@ export const answerDashboard = async (asked: Asked): Promise<Response> => {
     roster,
     threads,
   });
+
+  // With no-referrer a browser sends Origin: null even for a button on
+  // this very page. Keep the origin here and send nothing to other sites.
+  page.headers.set("Referrer-Policy", "same-origin");
+
+  return page;
 };

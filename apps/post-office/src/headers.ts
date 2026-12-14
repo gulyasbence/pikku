@@ -2,10 +2,9 @@
  * What goes with everything the post office answers, whatever it is. A
  * browser is told three things about each answer: to take it for what it
  * says it is, to show it inside no other site's page, and to say nothing of
- * it to wherever a link from it leads.
+ * it to any other site.
  */
 const WITH_EVERYTHING: ReadonlyMap<string, string> = new Map([
-  ["Referrer-Policy", "no-referrer"],
   ["X-Content-Type-Options", "nosniff"],
   ["X-Frame-Options", "DENY"],
 ]);
@@ -25,6 +24,10 @@ export const guarded = (response: Response): Response => {
 
   for (const [name, value] of WITH_EVERYTHING) {
     answer.headers.set(name, value);
+  }
+
+  if (!answer.headers.has("Referrer-Policy")) {
+    answer.headers.set("Referrer-Policy", "no-referrer");
   }
 
   if (!answer.headers.has(POLICY)) {
