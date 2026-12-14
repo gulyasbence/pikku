@@ -59,6 +59,7 @@ describe("the settings for X", () => {
       account: null,
       askedAt: 0,
       backTo: null,
+      reads: null,
       signingIn: null,
       sinceId: null,
       tokens: null,

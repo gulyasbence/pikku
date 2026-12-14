@@ -82,11 +82,11 @@ It is OAuth 2.0 with PKCE. The app asks to read posts and who wrote them, to wri
 
 ## Signing out
 
-Press **Sign out of X** on the admin page. Pikku's tokens are thrown away and X is told they are done with. The phone goes with them: from its next turn the mind is told nothing of X.
+Press **Sign out of X** on the admin page. Pikku throws away its tokens and tells X they are done with. A sign-in or renewal still under way cannot sign Pikku back in. From its next turn the mind is told nothing of X.
 
 To be sure of it from X's side too, take the app's access away in the account's own settings at X.
 
-Leaving `X_HANDLE` empty, or taking away either key, turns the whole thing off.
+Leaving `X_HANDLE` empty, or taking away either key, turns the whole thing off. Changing the name stops Pikku using the old account. Sign in again with the new one.
 
 ## What it costs
 
@@ -141,7 +141,7 @@ bun run admin look-back 3
 
 That reads what was written to Pikku in the three hours before it was last signed in. Add `--live` for a deployed Pikku, as with [any admin command](/docs/running/admin#from-the-command-line).
 
-- **It is one asking of X, for ten posts at most:** the ten written last in that time. Asking again for the same hours reads the same ten, and costs what reading them costs.
+- **It is one asking of X, for ten posts at most.** It takes the latest posts that fit in the day's allowance. Asking again for the same hours counts again, even for posts Pikku has already seen.
 - **It goes back a week at most**, in whole hours.
 - **It is asked the next time Pikku looks**, without the quarter of an hour's wait, but not while Pikku is paused or the day's share of posts has been read.
 - **What it finds is taken in as anything is.** It is sifted at the door, checked and judged, with two things from one person and ten waiting at once, and what is kept is told to Pikku, who may answer it or not.

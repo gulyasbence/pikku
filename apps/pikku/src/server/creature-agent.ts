@@ -225,6 +225,7 @@ import {
   abandonWeighing,
   beginPost,
   beginWeighing,
+  canAnswer,
   endPost,
   endWeighing,
   forgetMentions,
@@ -342,11 +343,12 @@ import {
   sendPost,
   whoAmI,
 } from "./x-api.ts";
-import type { Dropped, XSettings } from "./x.ts";
+import type { Dropped, XSettings, XState } from "./x.ts";
 import {
   MENTIONS_ASKED,
   MENTIONS_EVERY_MS,
   MENTIONS_KEPT_DAYS,
+  MENTIONS_MINIMUM,
   MENTIONS_PER_AUTHOR,
   MENTIONS_READ_PER_DAY,
   MENTIONS_WAITING,
@@ -686,6 +688,11 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** The renewal of the sign-in to X that is under way, if one is. */
   #renewing: Promise<string | null> | null = null;
+
+  // A new attempt supersedes an unfinished sign-in. Only a completed
+  // sign-in or a sign-out replaces the session already in use.
+  #xAttempt = 0;
+  #xSession = 0;
 
   /** How the post office is asked for things. Only tests swap it. */
   #officeAsk: AskOffice = askOffice;
@@ -1045,10 +1052,22 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /** Who Pikku is signed in to X as, if X is set up and Pikku is signed in. */
-  #signedIn(): (XAccount & { since: number }) | null {
-    const { account, tokens } = loadX(this.#sql);
+  #signedIn(kept = loadX(this.#sql)): (XAccount & { since: number }) | null {
+    const app = this.#x();
+    const { account, tokens } = kept;
 
-    return this.#x() === null || tokens === null ? null : account;
+    return app !== null &&
+      tokens !== null &&
+      account !== null &&
+      sameHandle(account.handle, app.handle)
+      ? account
+      : null;
+  }
+
+  /** Any answer still on its way from X belongs to the old session. */
+  #replaceXSession(): void {
+    this.#xSession += 1;
+    this.#renewing = null;
   }
 
   /** Notes what went wrong when X was asked for something, and when. */
@@ -1076,12 +1095,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     const state = randomWord();
     const verifier = randomWord();
     const redirect = `${origin}${X_CALLBACK}`;
-    const challenge = await challengeFor(verifier);
 
+    this.#xAttempt += 1;
     saveX(this.#sql, {
       ...loadX(this.#sql),
       signingIn: { redirect, state, until: Date.now() + SIGN_IN_MS, verifier },
     });
+
+    const challenge = await challengeFor(verifier);
 
     return {
       ok: true,
@@ -1112,6 +1133,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     }
 
     // The ticket is good once, however this goes.
+    const attempt = this.#xAttempt;
     saveX(this.#sql, { ...kept, signingIn: null });
 
     if (code === "") {
@@ -1125,12 +1147,21 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         Date.now()
       );
 
+      if (attempt !== this.#xAttempt) {
+        return "expired";
+      }
+
       const account = await whoAmI(app.ask, tokens.access);
+
+      if (attempt !== this.#xAttempt) {
+        return "expired";
+      }
 
       if (!sameHandle(account.handle, app.handle)) {
         return "wrong";
       }
 
+      this.#replaceXSession();
       saveX(this.#sql, {
         ...loadX(this.#sql),
         // Only what is written to Pikku from now on is read, unless an
@@ -1158,6 +1189,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     const app = this.#x();
     const kept = loadX(this.#sql);
 
+    this.#xAttempt += 1;
+    this.#replaceXSession();
     saveX(this.#sql, {
       ...kept,
       account: null,
@@ -1184,16 +1217,27 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    * not be reached, it is tried again the next time a token is wanted.
    */
   async #renew(app: XApp, refresh: string | null): Promise<string | null> {
+    const session = this.#xSession;
+
     try {
       if (refresh === null) {
         throw new XError("X gave no way to renew the sign-in.", 401);
       }
 
       const tokens = await refreshTokens(app, refresh, Date.now());
+
+      if (session !== this.#xSession) {
+        return null;
+      }
+
       saveX(this.#sql, { ...loadX(this.#sql), tokens, trouble: null });
 
       return tokens.access;
     } catch (error) {
+      if (session !== this.#xSession) {
+        return null;
+      }
+
       const why = whyOf(error);
       const kept = loadX(this.#sql);
 
@@ -1223,9 +1267,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    */
   async #xAccess(): Promise<string | null> {
     const app = this.#x();
-    const { tokens } = loadX(this.#sql);
+    const kept = loadX(this.#sql);
+    const { tokens } = kept;
 
-    if (app === null || tokens === null) {
+    if (app === null || tokens === null || this.#signedIn(kept) === null) {
       return null;
     }
 
@@ -1234,11 +1279,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     }
 
     this.#renewing ??= this.#renew(app, tokens.refresh);
+    const renewal = this.#renewing;
 
     try {
-      return await this.#renewing;
+      return await renewal;
     } finally {
-      this.#renewing = null;
+      if (this.#renewing === renewal) {
+        this.#renewing = null;
+      }
     }
   }
 
@@ -1276,11 +1324,19 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     let error: string | null = null;
 
     try {
+      const session = this.#xSession;
+
       const access =
         this.#restUntil(Date.now()) === null ? await this.#xAccess() : null;
 
-      if (access === null) {
+      if (
+        access === null ||
+        session !== this.#xSession ||
+        this.#restUntil(Date.now()) !== null
+      ) {
         error = "Pikku is not signed in to X, or is being kept in bed.";
+      } else if (next.mention !== null && !canAnswer(this.#sql, next.mention)) {
+        error = "The person who wrote is no longer taking answers.";
       } else {
         post = await sendPost(this.#xAsk, access, {
           replyTo: next.mention,
@@ -1354,6 +1410,18 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /**
+   * Count every post X hands over, even one already seen. Older worlds
+   * have only the posts themselves to count from.
+   */
+  #readsToday(real: number, kept: XState): number {
+    const day = spendingDayStart(real);
+
+    return kept.reads?.day === day
+      ? kept.reads.count
+      : mentionsReadSince(this.#sql, day);
+  }
+
+  /**
    * Starts asking X what has been written to Pikku, if it is time to, and
    * returns without waiting for the answer. X charges for every post it
    * hands over, so it is asked only so often, for only so many at a time,
@@ -1365,8 +1433,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    */
   checkMentions(real: number = Date.now()): boolean {
     const world = loadWorld(this.#sql);
-    const me = this.#signedIn();
     const kept = loadX(this.#sql);
+    const me = this.#signedIn(kept);
 
     if (
       world === null ||
@@ -1374,10 +1442,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       this.#asking !== null ||
       real - kept.askedAt < MENTIONS_EVERY_MS ||
       this.#judgeFor(world.seed) === null ||
-      this.#restUntil(real) !== null ||
-      mentionsReadSince(this.#sql, spendingDayStart(real)) >=
-        MENTIONS_READ_PER_DAY
+      this.#restUntil(real) !== null
     ) {
+      return false;
+    }
+
+    const read = this.#readsToday(real, kept);
+
+    if (MENTIONS_READ_PER_DAY - read < MENTIONS_MINIMUM) {
       return false;
     }
 
@@ -1385,7 +1457,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     // tried once: if it comes to nothing, an admin can ask for it again.
     saveX(this.#sql, { ...kept, askedAt: real, backTo: null });
     this.#asking = settle(
-      this.runFiber("mentions", () => this.#ask(me, real, kept.backTo)),
+      this.runFiber("mentions", () => this.#ask(me, real, kept.backTo, read)),
       "Reading what was written to Pikku on X failed.",
       () => {
         this.#asking = null;
@@ -1404,10 +1476,17 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   async #ask(
     me: XAccount & { since: number },
     real: number,
-    backTo: number | null
+    backTo: number | null,
+    read: number
   ): Promise<void> {
     try {
+      const session = this.#xSession;
       const access = await this.#xAccess();
+
+      if (access === null || session !== this.#xSession) {
+        return;
+      }
+
       const { sinceId } = loadX(this.#sql);
 
       const asked =
@@ -1415,14 +1494,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           ? { sinceId, startAt: me.since }
           : { endAt: me.since, sinceId: null, startAt: backTo };
 
-      const { newestId, posts } =
-        access === null
-          ? { newestId: null, posts: [] }
-          : await readMentions(this.#xAsk, access, {
-              ...asked,
-              most: MENTIONS_ASKED,
-              userId: me.id,
-            });
+      const { newestId, posts } = await readMentions(this.#xAsk, access, {
+        ...asked,
+        most: Math.min(MENTIONS_ASKED, MENTIONS_READ_PER_DAY - read),
+        userId: me.id,
+      });
+
+      const reads = { count: read + posts.length, day: spendingDayStart(real) };
+
+      if (session !== this.#xSession) {
+        // The old account's words go no further. The reads still cost us.
+        saveX(this.#sql, { ...loadX(this.#sql), reads });
+
+        return;
+      }
 
       this.ctx.storage.transactionSync(() => {
         // X hands them over newest first. Whoever wrote first is looked at
@@ -1435,6 +1520,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         // and is not where the usual reading goes on from.
         saveX(this.#sql, {
           ...loadX(this.#sql),
+          reads,
           sinceId: backTo === null ? (newestId ?? sinceId) : sinceId,
         });
       });
@@ -1681,7 +1767,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** Pikku's name on X, for the admin page. */
   #xSeen(real: number, day: number): XSeen {
-    const { account, trouble } = loadX(this.#sql);
+    const kept = loadX(this.#sql);
+    const account = this.#signedIn(kept);
     const written = writtenOn(this.#sql, day);
 
     return {
@@ -1691,9 +1778,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           : { handle: account.handle, since: account.since },
       handle: this.#x()?.handle ?? null,
       posts: written.posts,
-      read: mentionsReadSince(this.#sql, spendingDayStart(real)),
+      read: this.#readsToday(real, kept),
       replies: written.replies,
-      trouble,
+      trouble: kept.trouble,
       waiting: waitingMentions(this.#sql).length,
     };
   }

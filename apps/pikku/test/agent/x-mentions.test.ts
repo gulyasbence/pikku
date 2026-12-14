@@ -345,6 +345,36 @@ describe("what is written to Pikku on X", () => {
     expect(x.posted).toStrictEqual([]);
   });
 
+  it("still counts an author's share after a refusal, until the next day", async () => {
+    const x = pretendX();
+
+    const taken = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-review-limit"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing(), choosy([]));
+        const real = Date.UTC(2026, 11, 13, 12);
+        x.write({ from: SAM, id: "5001", text: "@pikku_world an advert" });
+        x.write({ from: SAM, id: "5002", text: "@pikku_world something foul" });
+        await read(agent, real);
+        await look(agent, real);
+        await look(agent, real);
+        x.write({ from: SAM, id: "5003", text: "@pikku_world hello!" });
+        await read(agent, real + MENTIONS_EVERY_MS);
+        x.write({ from: SAM, id: "5004", text: "@pikku_world morning!" });
+        await read(agent, real + REAL_DAY_MS);
+
+        return mentionsIn(state.storage.sql);
+      }
+    );
+
+    expect(taken.map((row) => row.why)).toStrictEqual([
+      "gone",
+      "unfit",
+      "crowded",
+      null,
+    ]);
+  });
+
   it("takes two things a day from one person, and holds ten at once", async () => {
     const x = pretendX();
 
@@ -636,6 +666,84 @@ describe("what is written to Pikku on X", () => {
     expect(reads(x)).toHaveLength(1);
   });
 
+  it("counts repeat reads and stops when even the smallest page would exceed the day", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-last-page"),
+      async (agent: CreatureAgent, state) => {
+        const { sql } = state.storage;
+        await wakeOnX(agent, x, playing());
+        const real = Date.now();
+
+        for (let count = 0; count < MENTIONS_READ_PER_DAY - 6; count += 1) {
+          sql.exec(
+            `INSERT INTO x_mentions (id, real_at, status, why)
+             VALUES (?, ?, 'dropped', 'own')`,
+            String(7000 + count),
+            real
+          );
+        }
+
+        x.write({
+          at: real - REAL_HOUR_MS,
+          from: MO,
+          id: "4001",
+          text: "@pikku_world hello!",
+        });
+        agent.lookBackOnX(3);
+        await read(agent, real);
+        agent.lookBackOnX(3);
+        await read(agent, real);
+        const total = agent.readAdmin()?.x?.read;
+        const stopped = await read(agent, real + MENTIONS_EVERY_MS);
+        const tomorrow = await read(agent, real + REAL_DAY_MS);
+
+        return { stopped, tomorrow, total };
+      }
+    );
+
+    expect(result).toStrictEqual({
+      stopped: false,
+      tomorrow: true,
+      total: 196,
+    });
+    expect(reads(x).map((sent) => sent.query.max_results)).toStrictEqual([
+      "6",
+      "5",
+      "10",
+    ]);
+  });
+
+  it("counts but discards a page that comes back after sign-out", async () => {
+    const x = pretendX();
+
+    const after = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-signed-out"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing());
+        x.write({ from: SAM, id: "5001", text: "@pikku_world hello!" });
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.includes("/mentions")) {
+            await agent.disconnectX();
+          }
+
+          return response;
+        });
+        await read(agent, Date.now());
+
+        return {
+          mentions: mentionsIn(state.storage.sql),
+          read: agent.readAdmin()?.x?.read,
+        };
+      }
+    );
+
+    expect(after).toStrictEqual({ mentions: [], read: 1 });
+  });
+
   it("notes the trouble when X cannot be asked, and loses nothing by it", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const x = pretendX();
@@ -799,6 +907,32 @@ describe("what was written to Pikku on X before it was signed in", () => {
 });
 
 describe("an answer of Pikku's on X", () => {
+  it("stays unsent if the writer has asked Pikku to stop since it was queued", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Hello.", to: "sam", type: "reply" }]);
+
+    const sent = await runInDurableObject(
+      env.CreatureAgent.getByName("answer-withdrawn"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        const real = Date.now();
+        x.write({ from: SAM, id: "5001", text: "@pikku_world hello!" });
+        await read(agent, real);
+        await look(agent, real);
+        await agent.beatAt(morning);
+        x.write({ from: SAM, id: "5002", text: "@pikku_world stop" });
+        await read(agent, real + MENTIONS_EVERY_MS);
+        agent.startPost();
+        await agent.whenX();
+
+        return postsIn(state.storage.sql);
+      }
+    );
+
+    expect(sent).toMatchObject([{ mention: "5001", status: "failed" }]);
+    expect(x.posted).toStrictEqual([]);
+  });
+
   it("goes to the one who wrote, once, as an answer to their post", async () => {
     const x = pretendX();
 

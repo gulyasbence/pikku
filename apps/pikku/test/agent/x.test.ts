@@ -284,6 +284,151 @@ describe("signing Pikku in to X", () => {
 });
 
 describe("staying signed in to X", () => {
+  it("cannot finish a sign-in after the admin signs out", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("signed-out-during-exchange"),
+      async (agent: CreatureAgent, state) => {
+        await agent.onStart();
+        agent.useX(x.ask);
+        const begun = await agent.connectX(ORIGIN);
+        const ticket = x.allow(begun.ok ? begun.url : "");
+        const exchange = agent.finishX(ticket.state, ticket.code);
+        await agent.disconnectX();
+        const outcome = await exchange;
+
+        return { kept: loadX(state.storage.sql), outcome };
+      }
+    );
+
+    expect(result).toMatchObject({
+      kept: { account: null, signingIn: null, tokens: null },
+      outcome: "expired",
+    });
+    expect(x.sent).toHaveLength(1);
+  });
+
+  it("leaves a newer sign-in alone while checking the old account", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-during-account-check"),
+      async (agent: CreatureAgent, state) => {
+        await agent.onStart();
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.endsWith("/users/me")) {
+            await agent.connectX(ORIGIN);
+          }
+
+          return response;
+        });
+        const begun = await agent.connectX(ORIGIN);
+        const ticket = x.allow(begun.ok ? begun.url : "");
+        const outcome = await agent.finishX(ticket.state, ticket.code);
+
+        return { kept: loadX(state.storage.sql), outcome };
+      }
+    );
+
+    expect(result.kept.signingIn).not.toBeNull();
+    expect(result).toMatchObject({
+      kept: { account: null, tokens: null },
+      outcome: "expired",
+    });
+  });
+
+  it("discards a renewal that finishes after sign-out", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Morning.", type: "post" }]);
+
+    const kept = await runInDurableObject(
+      env.CreatureAgent.getByName("signed-out-during-renewal"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        await agent.beatAt(morning);
+        runDown(state.storage.sql);
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.endsWith("/token")) {
+            await agent.disconnectX();
+          }
+
+          return response;
+        });
+        agent.startPost();
+        await agent.whenX();
+
+        return loadX(state.storage.sql);
+      }
+    );
+
+    expect(renewals(x)).toHaveLength(1);
+    expect(kept).toMatchObject({ account: null, tokens: null });
+    expect(x.posted).toStrictEqual([]);
+  });
+
+  it("does not let a failed renewal sign a newer session out", async () => {
+    const x = pretendX();
+    const other = pretendX();
+
+    const kept = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-during-renewal"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing());
+        runDown(state.storage.sql, "expired");
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+          await signIn(agent, other);
+
+          return response;
+        });
+        agent.checkMentions();
+        await agent.whenX();
+
+        return loadX(state.storage.sql);
+      }
+    );
+
+    expect(renewals(x)).toHaveLength(1);
+    expect(kept).toMatchObject({
+      account: { handle: "pikku_world" },
+      tokens: { access: "access-1" },
+      trouble: null,
+    });
+  });
+
+  it("does not use a stored account that no longer matches the settings", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Morning.", type: "post" }]);
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-handle"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        await agent.beatAt(morning);
+        const { sql } = state.storage;
+        const kept = loadX(sql);
+
+        saveX(sql, {
+          ...kept,
+          account: { handle: "previous", id: "100", since: morning },
+        });
+        agent.startPost();
+        const asked = agent.checkMentions();
+        await agent.whenX();
+
+        return { account: agent.readAdmin()?.x?.account, asked };
+      }
+    );
+
+    expect(result).toStrictEqual({ account: null, asked: false });
+    expect(x.posted).toStrictEqual([]);
+  });
+
   it("renews the sign-in before it runs out, once, however many things want it at once", async () => {
     const x = pretendX();
 

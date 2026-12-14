@@ -37,6 +37,8 @@ export interface XState {
   sinceId: string | null;
   /** The real time X was last asked what has been written to Pikku. */
   askedAt: number;
+  /** Posts handed over today, including ones seen again on a look back. */
+  reads: { day: number; count: number } | null;
   /**
    * The real time to read back to, when an admin has asked for what was
    * written before the sign-in to be read. It is read once, the next time
@@ -54,6 +56,7 @@ export const NO_X: XState = {
   account: null,
   askedAt: 0,
   backTo: null,
+  reads: null,
   signingIn: null,
   sinceId: null,
   tokens: null,
@@ -74,6 +77,9 @@ export const MENTIONS_EVERY_MS = 15 * REAL_MINUTE_MS;
 
 /** How many posts are asked for at a time. */
 export const MENTIONS_ASKED = 10;
+
+/** The fewest posts X accepts a request for. */
+export const MENTIONS_MINIMUM = 5;
 
 /**
  * The most posts that are read in a real day. X charges for each one it
