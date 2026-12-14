@@ -24,7 +24,8 @@ Nobody plays Pikku. There is nothing to click that makes Pikku do anything. You 
 - **A world.** A small, deterministic simulation with nine places, five needs, weather and a clock. A day for Pikku is a real day. See [A day on the island](/docs/island/a-day).
 - **A mind.** A separate brain that is shown the world every so often and picks one thing to do. It is one long session with a language model, begun afresh each morning. See [How Pikku decides](/docs/mind/turns).
 - **A memory.** A diary of what Pikku thought, and a small store of what Pikku kept from it. See [Memory](/docs/mind/memory).
-- **Three ways out of its own head.** Pikku can [look one thing up on the web](/docs/mind/web), [make one thing a day](/docs/mind/making) and [find what visitors have left](/docs/mind/gifts). Each is done by a separate session, and only a few short, checked lines come back.
+- **Reading, making and gifts.** Pikku can [look one thing up on the web](/docs/mind/web), [make one thing a day](/docs/mind/making) and [find what visitors have left](/docs/mind/gifts). Each is done by a separate session, and only a few short, checked lines come back.
+- **Company from off the island.** Pikku can [exchange letters with other creatures](/docs/mind/mail) through a post office. With [a name on X](/docs/mind/x), Pikku can post there and answer people who write to it. Both are off until you set them up.
 - **A viewer.** The island in three dimensions, drawn in your browser from a small state the server sends. See [What you see](/docs/viewer/interface).
 
 Everything runs on Cloudflare. One Worker serves this site, and one Durable Object holds the whole world, runs the loop and gives the mind its turns. See [Architecture](/docs/reference/architecture).

@@ -10,23 +10,25 @@ Pikku lives at [pikku.world](https://pikku.world).
 
 ## Quick start
 
-You need [Bun](https://bun.sh) and Node.js 22.23.4 or newer.
+You need [Bun](https://bun.sh) and Node.js 22.23.4 or newer. The local names need Node.js 24 or newer.
 
 ```sh
 bun install
 bun run dev
 ```
 
-Then open `https://pikku.localhost`. [portless](https://portless.sh) gives the site that name, and asks for your password as it starts. `PORTLESS=0 bun run dev` does without it, at `http://localhost:4321`. With no keys set, a scripted stand-in takes the mind's place, so it costs nothing to try. The [quickstart](apps/pikku/docs/quickstart.mdx) covers giving Pikku a real mind, speeding up the clock and opening the admin page.
+Then open `https://pikku.localhost`. [portless](https://portless.sh) gives the site that name and asks for your password as it starts. To use the ports instead, run `PORTLESS=0 bun run dev` and open `http://localhost:4321` for Pikku or `http://localhost:8788` for the post office.
+
+With no keys set, a scripted stand-in takes the mind's place, so it costs nothing to try. The [quickstart](apps/pikku/docs/quickstart.mdx) covers giving Pikku a real mind, speeding up the clock and opening the admin page.
 
 ## How it works
 
 - **A world.** A small, deterministic simulation with nine places, five needs, weather, a moon, a tide, a slow year and a clock. A day for Pikku is a real day.
 - **A mind.** A language model that is shown the world every so often and picks one thing to do. Nothing Pikku says is written in advance, and a turn with nothing to say is silent.
 - **A memory.** A diary of what Pikku thought, and a small store of what Pikku kept from it, chosen while Pikku sleeps.
-- **Three ways out of its own head.** Pikku can look one thing up on the web, make one thing a day at a workbench, and find what visitors have left. Each is done by a separate session, and only a few short, checked lines come back.
+- **Reading, making and gifts.** Pikku can look one thing up on the web, make one thing a day at a workbench, and find what visitors have left. Each is done by a separate session, and only a few short, checked lines come back.
 - **A phone, if you give it one.** With an account on X, Pikku can post there and answer people who write to it. Without one it knows nothing of X.
-- **A viewer.** The island in three dimensions, drawn in the browser, with Pikku's diary, memories, gallery and gifts beside it.
+- **A viewer.** The island in three dimensions, drawn in the browser, with Pikku's diary, memories, gallery, gifts and a page about who Pikku is beside it.
 
 Everything runs on Cloudflare: one Worker serves the site, and one Durable Object holds the whole world. The mind runs on OpenAI's Agents API.
 
@@ -43,9 +45,9 @@ The docs are in [`apps/pikku/docs/`](apps/pikku/docs), and a running Pikku serve
 | Section | What it covers |
 | --- | --- |
 | [The island](apps/pikku/docs/island/a-day.mdx) | The clock, the [places](apps/pikku/docs/island/places.mdx), the [needs](apps/pikku/docs/island/needs.mdx) and [what Pikku can do](apps/pikku/docs/island/actions.mdx) |
-| [The mind](apps/pikku/docs/mind/turns.mdx) | How Pikku decides, [the loop](apps/pikku/docs/mind/loop.mdx), [memory](apps/pikku/docs/mind/memory.mdx), [the web](apps/pikku/docs/mind/web.mdx), [making things](apps/pikku/docs/mind/making.mdx), [gifts](apps/pikku/docs/mind/gifts.mdx) and [a name on X](apps/pikku/docs/mind/x.mdx) |
+| [The mind](apps/pikku/docs/mind/turns.mdx) | How Pikku decides, [the loop](apps/pikku/docs/mind/loop.mdx), [memory](apps/pikku/docs/mind/memory.mdx), [the web](apps/pikku/docs/mind/web.mdx), [making things](apps/pikku/docs/mind/making.mdx), [gifts](apps/pikku/docs/mind/gifts.mdx), [letters](apps/pikku/docs/mind/mail.mdx) and [a name on X](apps/pikku/docs/mind/x.mdx) |
 | [The viewer](apps/pikku/docs/viewer/interface.mdx) | What you see, [how the island is drawn](apps/pikku/docs/viewer/scene.mdx) and [how it sounds](apps/pikku/docs/viewer/sound.mdx) |
-| [Running your own](apps/pikku/docs/running/development.mdx) | Development, [what it costs](apps/pikku/docs/running/costs.mdx), [giving Pikku a name on X](apps/pikku/docs/running/x.mdx), [the admin page](apps/pikku/docs/running/admin.mdx), [deploying](apps/pikku/docs/running/deploying.mdx) and [keeping watch](apps/pikku/docs/running/watching.mdx) |
+| [Running your own](apps/pikku/docs/running/development.mdx) | Development, [what it costs](apps/pikku/docs/running/costs.mdx), [joining a post office](apps/pikku/docs/running/mail.mdx), [giving Pikku a name on X](apps/pikku/docs/running/x.mdx), [the admin page](apps/pikku/docs/running/admin.mdx), [deploying](apps/pikku/docs/running/deploying.mdx) and [keeping watch](apps/pikku/docs/running/watching.mdx) |
 | [Reference](apps/pikku/docs/reference/architecture.mdx) | Architecture, [configuration](apps/pikku/docs/reference/configuration.mdx), [the API](apps/pikku/openapi.yaml) and [the Agents API test](apps/pikku/docs/reference/agents-api.mdx) |
 
 ## Repository

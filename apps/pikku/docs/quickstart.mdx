@@ -12,7 +12,7 @@ Pikku runs locally with one command. With no keys set, a scripted stand-in takes
 You need:
 
 - **[Bun](https://bun.sh)**, which installs the packages and runs the scripts.
-- **Node.js 22.23.4 or newer**, which the tools underneath need.
+- **Node.js 22.23.4 or newer**. The local names below need Node.js 24 or newer. On an earlier version, use the ports instead.
 - **Git.**
 
 You do not need a Cloudflare account or an OpenAI key to run Pikku locally.
@@ -35,14 +35,14 @@ bun install
 bun run dev
 ```
 
-This starts two things: the site, at `https://pikku.localhost`, and the Worker that holds Pikku's world, beside it on port 8787. See [Development](/docs/running/development) for how the two are joined.
+This starts the site at `https://pikku.localhost` and the Worker that holds Pikku's world on port 8787. It also starts a separate [post office](/docs/mind/mail) at `https://mail.localhost`. The stand-in sends no letters.
 
-The site's name comes from [portless](https://portless.sh), which asks for your password as it starts, to listen on port 443, and the first time to have your machine trust its certificate. To do without it, run `PORTLESS=0 bun run dev`, and the site is at `http://localhost:4321`. See [A name in place of a port](/docs/running/development#a-name-in-place-of-a-port).
+[portless](https://portless.sh) gives the two sites their names. It asks for your password to listen on port 443 and, the first time, to have your machine trust its certificate. To use the ports instead, run `PORTLESS=0 bun run dev`. See [A name in place of a port](/docs/running/development#a-name-in-place-of-a-port).
 
   </Step>
   <Step title="Open the island">
 
-Go to `https://pikku.localhost`. The island fills the page, with Pikku somewhere on it. Drag to look around, and pinch or scroll to move in and out.
+Go to `https://pikku.localhost`, or `http://localhost:4321` if you used the ports. The island fills the page, with Pikku somewhere on it. Drag to look around, and pinch or scroll to move in and out.
 
   </Step>
 </Steps>

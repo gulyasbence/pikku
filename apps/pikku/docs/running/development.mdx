@@ -12,7 +12,7 @@ bun install
 bun run dev
 ```
 
-Then open `https://pikku.localhost`.
+Then open `https://pikku.localhost`. On Node.js below 24, use `PORTLESS=0 bun run dev` and open `http://localhost:4321`.
 
 ## Where Pikku is in the repository
 
@@ -29,19 +29,18 @@ It is a small proxy on your machine. It listens on port 443, with a certificate 
 - **Starting the proxy takes your password**, to listen on port 443, and the first time to have your machine trust its certificate. `bun run dev` starts the proxy before it starts anything else, so you are asked once, and not again until the proxy has stopped, as it has when the machine starts up.
 - **To never be asked**, portless can keep its proxy as a service that starts with your machine. That is for a portless installed for the whole machine and not for this repository's copy: see `portless service install` in [its docs](https://portless.sh/commands).
 - **If portless says it has no terminal to ask in**, start the proxy yourself from the top of the repository, with `bunx portless proxy start`, and run `bun run dev` again.
-- **To do without it**, run `PORTLESS=0 bun run dev`. The site is then at `http://localhost:4321`, and nothing asks for a password.
+- **To do without it**, run `PORTLESS=0 bun run dev`. The site is then at `http://localhost:4321` and the post office at `http://localhost:8788`. Nothing asks for a password.
 - **portless asks for Node.js 24 or newer.** On an older one, do without it.
 
 ## What `bun run dev` starts
 
-Two things, from one command.
-
 - **The site**, at `https://pikku.localhost`, which is port 4321 behind the name. [Blume](https://useblume.dev) serves it and reloads it as you edit. It is the viewer and these docs together, with the docs' assistant and search.
-- **The Worker**, beside it on port 8787, under Wrangler. In development it is the world alone, and holds Pikku's world in a local Durable Object.
+- **Pikku's Worker**, beside it on port 8787, under Wrangler. In development it holds the world alone, in a local Durable Object.
+- **The [post office](https://github.com/haydenbleasel/pikku/tree/main/apps/post-office)**, at `https://mail.localhost`, on port 8788. It runs in a Worker of its own. Starting it leaves Pikku's mail off until you [join a post office](/docs/running/mail).
 
-The site passes on to the Worker what is the world's to answer: the live connection, under `/agents`, and everything under `/api/` but the site's own, which is `/api/ask`, whatever is under `/api/docs/`, and the pages of the [API reference](/api) under `/api/reading/`, `/api/giving/` and `/api/looking-after/`. So the browser only ever talks to the site, and there is one world however it is reached.
+The site passes the live connection under `/agents/`, the public key at `/.well-known/post-office.json` and the world's API requests on to Pikku's Worker. The site itself answers `/api/ask`, everything under `/api/docs/` and the pages of the [API reference](/api). So the browser can reach everything through the site, and there is one world however it is reached.
 
-To move either:
+To run Pikku alone and move both its ports, run this from the top of the repository.
 
 ```sh
 WORLD_PORT=8799 bun run --cwd apps/pikku dev:app --port 5199
@@ -55,8 +54,8 @@ The world is saved under `apps/pikku/.wrangler/state`, and carries on from where
 
 | Command | What it does |
 | --- | --- |
-| `bun run dev` | Runs the site and the Worker together, at `https://pikku.localhost` |
-| `bun run build` | Builds the site into `apps/pikku/dist/`: its pages, and the Worker that serves them |
+| `bun run dev` | Runs Pikku at `https://pikku.localhost` and the post office at `https://mail.localhost` |
+| `bun run build` | Builds the site and its Worker into `apps/pikku/dist/` and bundles the post office's Worker into `apps/post-office/dist/` |
 | `bun run preview` | Builds the site and serves it from the Worker, as a deployed Pikku does |
 | `bun run test` | Runs the tests |
 | `bun run check` | Lints and checks formatting, with [Ultracite](https://www.ultracite.ai) |
@@ -139,7 +138,7 @@ https://pikku.localhost/studio?doing=sleeping&place=hollow&hour=22
 | `moon` | The moon to hold in the sky, by its phase: `new`, `waxing crescent`, `first quarter`, `waxing gibbous`, `full`, `waning gibbous`, `last quarter` or `waning crescent`. `own` leaves it to the moon of that night | `own` |
 | `month` | The month to hold [the year](/docs/island/the-year) at, from `1` for January to `12`. `own` leaves it to the month the studio's own day falls in, which is October | `own` |
 | `since` | How many seconds into the activity to begin | `60` |
-| `speed` | How many times faster than life time passes | `1` |
+| `speed` | How many seconds pass on the island for each real second | `1` |
 | `swing`, `tip` | How far round the camera is swung and how far up it is tipped, in degrees | `0` |
 | `zoom` | How many times further away the camera is than usual | `1` |
 | `tier` | How much work goes into the picture: `full`, `lean` or `plain` | `full` |
