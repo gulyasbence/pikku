@@ -25,6 +25,8 @@ const REFERENCE = ["/api/reading/", "/api/giving/", "/api/looking-after/"];
 
 /** The site's own addresses under `/api/`. */
 const isSites = (pathname: string): boolean =>
+  pathname === "/api/" ||
+  pathname === "/api/index.html" ||
   pathname === ASSISTANT ||
   pathname.startsWith(DOCS) ||
   REFERENCE.some((folder) => pathname.startsWith(folder));

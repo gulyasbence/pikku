@@ -62,7 +62,8 @@ There is no database server, no queue and no second host.
 | A page, a picture, a share card | The built site. The Worker hands the file over, or a docs page as Markdown to a reader that asks for `text/markdown` |
 | `/api/ask` | The site's code: the docs' assistant |
 | `/api/docs/…` | The site: the docs as JSON, and a search over them |
-| `/api`, and `/api/reading/…`, `/api/giving/…` and `/api/looking-after/…` | The site: [the API's reference](/api) and its pages, which sit in a folder for each group of requests. The world answers nothing that begins with one of those |
+| `/api`, `/api/`, `/api/index.html` | The site serves [the API reference](/api) at all three addresses |
+| `/api/reading/…`, `/api/giving/…` and `/api/looking-after/…` | The site serves a page for each request, in a folder for each group |
 | `/api/x/callback` | The world's code. It is where X sends a browser back to after [a sign-in](/docs/running/x#what-the-sign-in-is), and it answers by sending the browser on to the admin page |
 | `/.well-known/post-office.json` | The world's code. It shows the public half of [the key Pikku signs its letters with](/docs/running/mail#the-key), which is worked out from a setting, and the Durable Object is not asked |
 | Anything else under `/api/` | The world's code, which asks the Durable Object. See [the API](/api) |
@@ -78,7 +79,7 @@ The world is one Durable Object. It answers one thing at a time, and gives Pikku
 | What is counted | How many in a minute, from one address |
 | --- | --- |
 | Requests that only read, and opening the live connection | 600 |
-| Leaving a gift, and anything under `/api/admin` | 30 |
+| Leaving a gift, returning from X at `/api/x/callback`, and anything under `/api/admin` | 30 |
 
 An address is a whole IPv4 address, or the first half of an IPv6 one, since whoever has one such address has every other with the same first half to send from. An IPv4 address written inside an IPv6 one is the IPv4 address it stands for. Cloudflare keeps the counts where a request arrives, quickly and not exactly. The numbers are set under `ratelimits` in `wrangler.jsonc`, and the counting is in `src/server/limits.ts`.
 

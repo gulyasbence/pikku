@@ -98,7 +98,7 @@ Two things stay as they are:
 
 ## From the command line
 
-`bun run admin` does what the page does from a terminal, and three things the page does not: it lists gifts by their IDs, removes one, and sends a test alert. Its `status` also says how fast the clock is running.
+`bun run admin` shows how Pikku is doing and lets you pause, resume or make something happen from a terminal. It can also list gifts by ID, remove a gift, send a test alert and look back over posts on X. Its `status` says how fast the clock is running.
 
 ```sh
 bun run admin status
@@ -123,7 +123,7 @@ To ask a deployed Pikku, put its address and its admin secret in a file named `.
 
 ```sh title="apps/pikku/.env.live"
 PIKKU_URL=https://your-pikku.example
-ADMIN_SECRET=the-deployed-pikku's-admin-secret
+ADMIN_SECRET=the-deployed-admin-secret
 ```
 
 ```sh
@@ -142,7 +142,7 @@ What the commands print is plain lines, so they suit an assistant as well as a p
 
 ## Its API
 
-The page is a thin layer over six requests, which you can make yourself: four for Pikku and two that begin and end [a sign-in to X](/docs/running/x#what-the-sign-in-is). Two more are for gifts, and one sends a test line to where word of trouble goes. Each has to carry the secret as a bearer token.
+The page uses six requests, four for Pikku and two to [sign in to X](/docs/running/x#what-the-sign-in-is) and sign out again. Four more list gifts, remove a gift, send a test alert and look back over posts on X. Each has to carry the secret as a bearer token.
 
 ```sh
 curl https://your-pikku.example/api/admin \
@@ -160,6 +160,6 @@ curl https://your-pikku.example/api/admin/gifts/remove \
   -d '{ "id": "0b9f6c1e-52a7-4d0c-9e8b-3a1f5c7d2e4b" }'
 ```
 
-See [the API reference](/api#looking-after) for all nine.
+See [the API reference](/api#looking-after) for all ten.
 
 One address beside them takes no secret: `/api/x/callback`, where X sends the browser back to after a sign-in. It does nothing without the ticket that beginning a sign-in made, which is good once and for ten minutes.

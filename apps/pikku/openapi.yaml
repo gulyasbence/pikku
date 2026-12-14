@@ -17,15 +17,15 @@ info:
   description: |
     The Worker answers a small API, which the viewer uses and which you can use too. Nearly all of it only reads.
 
-    - Everything is JSON, but for pictures.
+    - The pages of data are JSON. Pictures, redirects and some errors have their own formats.
     - Only `GET` is answered, but for leaving a gift and the requests for looking after Pikku. Anything else gets a 404.
     - Times are in milliseconds since 1970, on the island's clock unless it says real time. A `day` is the day of Pikku's life, counting from 1.
-    - The pages are cached for five seconds.
+    - The public pages of data are cached for five seconds. Your own gifts and the admin requests are never cached.
     - Each answer tells a browser to take it for what it says it is, to load nothing from it and to show it in no frame.
 
     # How often
 
-    One address may make 600 requests that only read in a minute, and 30 of the others: leaving a gift, coming back from a sign-in at X, and anything under `/api/admin`. Opening the live connection counts as reading. One request over, and every address is answered the same way until the minute is up, whatever it asked for:
+    One address may make 600 requests that only read in a minute. Opening the live connection counts as reading. A separate limit of 30 a minute covers leaving a gift, coming back from a sign-in at X and anything under `/api/admin`. Once an address reaches either limit, further requests from that address in the same group get this answer until the minute is up.
 
     ```txt
     HTTP/1.1 429 Too Many Requests
@@ -50,7 +50,7 @@ info:
 
     # Where it is written
 
-    `src/server/index.ts` routes every request that is the world's, and `src/server/paths.ts` says which those are. The shapes of the answers are in `src/world/pages.ts` and `src/world/admin.ts`, where the viewer reads them too. This reference is built from `openapi.yaml`, at the top of the repository.
+    The source lives in `apps/pikku`. There, `src/server/index.ts` routes every request that is the world's, and `src/server/paths.ts` says which those are. The types of the answers are in `src/world/pages.ts` and `src/world/admin.ts`, where the viewer reads them too. This reference is built from `apps/pikku/openapi.yaml`.
   license:
     name: MIT
     identifier: MIT
