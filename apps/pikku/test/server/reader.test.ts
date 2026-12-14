@@ -169,11 +169,11 @@ describe("checking a reading", () => {
   });
 
   it("checks the site name shown in the diary too", async () => {
+    const words = `${found.title}\nexample.org\n${found.summary}`;
+
     const fit =
       reading &&
-      (await fitReading(reading, (text) =>
-        Promise.resolve(!text.includes("example.org"))
-      ));
+      (await fitReading(reading, (text) => Promise.resolve(text !== words)));
 
     expect(fit).toBeNull();
   });
