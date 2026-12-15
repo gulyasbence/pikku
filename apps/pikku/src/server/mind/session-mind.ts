@@ -602,7 +602,7 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
   ): Promise<Paid> => {
     const found = await Promise.all(
       owed.map((turn) =>
-        usageOf(api.turns, turn, { everyMs: ASK_EVERY_MS, forMs })
+        usageOf(client, turn, { everyMs: ASK_EVERY_MS, forMs })
       )
     );
 

@@ -72,7 +72,7 @@ export const askOnce = async (options: AskOptions): Promise<TurnOutcome> => {
     });
 
     // Wait for any missing counts before deleting the session and its turns.
-    return await withUsage(api.turns, outcome, COST_WAIT);
+    return await withUsage(client, outcome, COST_WAIT);
   } finally {
     if (opened !== null) {
       await removeSession(api, opened, log);

@@ -411,6 +411,22 @@ describe("a mind that is a session", () => {
     ]);
   });
 
+  it("waits for late counts before deleting yesterday's session", async () => {
+    const { api, remembered, turn } = setUp({ usageAfterReads: 2 });
+    await turn();
+    const read = spyOn(api.client.beta.agents.sessions.turns, "retrieve");
+    const morning = await turn({ day: 1 });
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(morning.settled).toMatchObject([
+      { heartbeat: 1, spend: { usage: { input: 3000, output: 40 } } },
+    ]);
+    expect(api.deleted).toStrictEqual(["sess_1"]);
+    expect(remembered()?.owed).toStrictEqual([
+      { heartbeat: 2, sessionId: "sess_2", turnId: "turn_sess_2_1" },
+    ]);
+  });
+
   it("turns down any tool the model reaches for, and still takes its answer", async () => {
     const { api, calls, turn } = setUp({ respond: reaching });
     const first = await turn();

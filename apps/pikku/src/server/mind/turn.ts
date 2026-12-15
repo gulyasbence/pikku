@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type OpenAI from "openai";
+import { waitForTurnUsage } from "openai/lib/beta/agents/turn-usage";
 import type {
   AgentSessionEvent,
   AgentSessionInputParam,
@@ -103,14 +105,6 @@ export const toUsage = (usage: TokenUsage | null): Usage | null =>
         reasoning: usage.output_tokens_details.reasoning_tokens,
       };
 
-/** The part of the client that reads a turn back. */
-export interface TurnReader {
-  retrieve: (
-    turnId: string,
-    params: { session_id: string }
-  ) => Promise<{ usage: TokenUsage | null }>;
-}
-
 /** How long to keep asking for a turn's usage, and how often to ask. */
 export interface UsageWait {
   forMs: number;
@@ -125,30 +119,36 @@ const USAGE_WAIT: UsageWait = { everyMs: 300, forMs: 10_000 };
  * the counts are there or the wait is over, before deleting the session.
  */
 export const usageOf = async (
-  turns: TurnReader,
+  client: OpenAI,
   turn: { sessionId: string; turnId: string },
   wait: UsageWait = USAGE_WAIT
 ): Promise<Usage | null> => {
-  const until = performance.now() + wait.forMs;
-
-  const read = async (): Promise<Usage | null> => {
-    const found = await turns.retrieve(turn.turnId, {
-      session_id: turn.sessionId,
-    });
-
-    const usage = toUsage(found.usage);
-
-    if (usage !== null || performance.now() >= until) {
-      return usage;
-    }
-
-    await sleep(wait.everyMs);
-
-    return await read();
-  };
+  // Only the IDs survive a restart. On an ordinary heartbeat, read once
+  // and leave any missing counts for the next heartbeat.
+  const signal = wait.forMs > 0 ? AbortSignal.timeout(wait.forMs) : undefined;
 
   try {
-    return await read();
+    const found = await client.beta.agents.sessions.turns.retrieve(
+      turn.turnId,
+      { session_id: turn.sessionId },
+      { signal }
+    );
+
+    if (found.usage !== null || !signal) {
+      return toUsage(found.usage);
+    }
+
+    // The SDK starts with an immediate read. Space it from the one above
+    // and give all the reads and waits the same deadline.
+    await sleep(wait.everyMs, undefined, { signal });
+
+    const usage = await waitForTurnUsage(client, found, {
+      maxAttempts: Math.ceil(wait.forMs / wait.everyMs),
+      pollIntervalMs: wait.everyMs,
+      signal,
+    });
+
+    return toUsage(usage);
   } catch {
     return null;
   }
@@ -156,7 +156,7 @@ export const usageOf = async (
 
 /** A turn with its token usage filled in, if the API will give it. */
 export const withUsage = async (
-  turns: TurnReader,
+  client: OpenAI,
   outcome: TurnOutcome,
   wait: UsageWait = USAGE_WAIT
 ): Promise<TurnOutcome> => {
@@ -166,7 +166,7 @@ export const withUsage = async (
     return outcome;
   }
 
-  const usage = await usageOf(turns, { sessionId, turnId }, wait);
+  const usage = await usageOf(client, { sessionId, turnId }, wait);
 
   return usage === null ? outcome : { ...outcome, usage };
 };

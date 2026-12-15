@@ -124,7 +124,7 @@ const ask = async (
   asked.ms = Math.round(elapsed());
 
   if (asked.outcome !== null) {
-    asked.outcome = await withUsage(api.turns, asked.outcome);
+    asked.outcome = await withUsage(client, asked.outcome);
   }
 
   const { usage } = asked.outcome ?? {};
@@ -399,7 +399,7 @@ export const answerHeldCall = async (
       turnId: call.turnId,
     });
 
-    const outcome = await withUsage(api.turns, followed);
+    const outcome = await withUsage(context.client, followed);
     probe.accepted = outcome.status === "completed";
     probe.error = outcome.error;
     probe.text = outcome.text;

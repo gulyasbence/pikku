@@ -11,14 +11,13 @@ import type {
   ToolCall,
   ToolResult,
   TurnOutcome,
-  TurnReader,
 } from "../../src/server/mind/turn.ts";
 import {
   followTurn,
   producedBy,
   withUsage,
 } from "../../src/server/mind/turn.ts";
-import { event, item, toAsync } from "../fake-agents-api.ts";
+import { clientWith, event, item, toAsync } from "../fake-agents-api.ts";
 
 const TURN = "turn_1";
 
@@ -541,25 +540,35 @@ const ENDED: TurnOutcome = {
 
 /** Reads a turn back, giving its usage only from the given read onwards. */
 const readerFrom = (read: number) => {
-  let reads = 0;
+  const reads: { id: string; session: string; signal?: AbortSignal }[] = [];
 
-  const turns: TurnReader = {
-    retrieve: () => {
-      reads += 1;
+  const client = clientWith({
+    turns: {
+      retrieve: (
+        id: string,
+        params: { session_id: string },
+        options?: { signal?: AbortSignal }
+      ) => {
+        reads.push({ id, session: params.session_id, signal: options?.signal });
 
-      return Promise.resolve({ usage: reads >= read ? USAGE : null });
+        return Promise.resolve({
+          id,
+          session_id: params.session_id,
+          usage: reads.length >= read ? USAGE : null,
+        });
+      },
     },
-  };
+  });
 
-  return { reads: () => reads, turns };
+  return { client, reads };
 };
 
 const QUICK = { everyMs: 1, forMs: 1000 };
 
 describe("a turn's usage", () => {
   it("is read back once the API has added it", async () => {
-    const { reads, turns } = readerFrom(3);
-    const outcome = await withUsage(turns, ENDED, QUICK);
+    const { client, reads } = readerFrom(3);
+    const outcome = await withUsage(client, ENDED, QUICK);
 
     expect(outcome.usage).toStrictEqual({
       cached: 1000,
@@ -567,31 +576,56 @@ describe("a turn's usage", () => {
       output: 30,
       reasoning: 12,
     });
-    expect(reads()).toBe(3);
+    expect(reads).toHaveLength(3);
+    expect(reads[0]?.signal).toBeInstanceOf(AbortSignal);
+
+    for (const request of reads) {
+      expect(request.id).toBe(TURN);
+      expect(request.session).toBe(ENDED.sessionId);
+      expect(request.signal).toBe(reads[0]?.signal);
+    }
   });
 
   it("is not asked for when it is already known", async () => {
-    const { reads, turns } = readerFrom(1);
+    const { client, reads } = readerFrom(1);
     const known = { cached: 1, input: 2, output: 3, reasoning: 0 };
-    const outcome = await withUsage(turns, { ...ENDED, usage: known }, QUICK);
+    const outcome = await withUsage(client, { ...ENDED, usage: known }, QUICK);
 
     expect(outcome.usage).toBe(known);
-    expect(reads()).toBe(0);
+    expect(reads).toHaveLength(0);
+  });
+
+  it("reads just once when there is no time set aside for retries", async () => {
+    const { client, reads } = readerFrom(2);
+    const outcome = await withUsage(client, ENDED, { everyMs: 1, forMs: 0 });
+
+    expect(outcome.usage).toBeNull();
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.signal).toBeUndefined();
+  });
+
+  it("stops before the first retry if its deadline comes first", async () => {
+    const { client, reads } = readerFrom(2);
+    const outcome = await withUsage(client, ENDED, { everyMs: 300, forMs: 10 });
+
+    expect(outcome.usage).toBeNull();
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.signal?.aborted).toBe(true);
   });
 
   it("is left empty if it never turns up", async () => {
-    const { turns } = readerFrom(Number.POSITIVE_INFINITY);
-    const outcome = await withUsage(turns, ENDED, { everyMs: 1, forMs: 10 });
+    const { client } = readerFrom(Number.POSITIVE_INFINITY);
+    const outcome = await withUsage(client, ENDED, { everyMs: 1, forMs: 10 });
 
     expect(outcome.usage).toBeNull();
   });
 
   it("is left empty if the turn cannot be read", async () => {
-    const turns: TurnReader = {
-      retrieve: () => Promise.reject(new Error("Gone.")),
-    };
+    const client = clientWith({
+      turns: { retrieve: () => Promise.reject(new Error("Gone.")) },
+    });
 
-    await expect(withUsage(turns, ENDED, QUICK)).resolves.toStrictEqual(ENDED);
+    await expect(withUsage(client, ENDED, QUICK)).resolves.toStrictEqual(ENDED);
   });
 });
 

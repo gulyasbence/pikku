@@ -446,7 +446,7 @@ export const createSessionMind = (options: MindOptions): SessionMind => {
           : await takeStructuredTurn(text, act);
 
       const { outcome } = taken;
-      const { usage } = await withUsage(api.turns, outcome);
+      const { usage } = await withUsage(client, outcome);
       const dollars = usage === null ? 0 : costOf(usage, options.price);
       budget.spend(dollars);
 

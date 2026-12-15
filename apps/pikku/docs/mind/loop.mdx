@@ -63,7 +63,7 @@ The same is true of every other line a model writes that is shown to anyone: a m
 
 ## Spending has a ceiling
 
-The server estimates what each turn costs from the tokens it used and the model's price. If the Agents API sends the counts as the turn ends, the server saves them straight away. Otherwise it asks for them during the next turn. When Pikku has to [ask the model twice](/docs/mind/turns#from-answer-to-island), each asking is counted once.
+The server estimates what each turn costs from the tokens it used and the model's price. If the Agents API sends the counts as the turn ends, the server saves them straight away. Otherwise it checks once on each following turn, for up to twenty heartbeats. Before clearing away a session it gives late counts up to five seconds to arrive, with 300 milliseconds between checks. When Pikku has to [ask the model twice](/docs/mind/turns#from-answer-to-island), each asking is counted once.
 
 The jobs that ask one question, such as judging a gift or going over the day, also keep any counts that come with the answer. If the counts are missing, they wait up to eight seconds for them before clearing away the session.
 

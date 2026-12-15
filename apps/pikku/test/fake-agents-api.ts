@@ -671,19 +671,23 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
         await Promise.resolve();
 
         // A turn goes when its session does.
-        if (!sessions.has(turnsOf.get(turnId) ?? "")) {
+        const sessionId = turnsOf.get(turnId);
+
+        if (sessionId === undefined || !sessions.has(sessionId)) {
           throw notFound(`turn ${turnId}`);
         }
 
         const waiting = late.get(turnId);
 
-        if (!waiting) {
-          return { usage: null };
+        if (waiting) {
+          waiting.reads -= 1;
         }
 
-        waiting.reads -= 1;
-
-        return { usage: waiting.reads <= 0 ? waiting.usage : null };
+        return {
+          id: turnId,
+          session_id: sessionId,
+          usage: waiting && waiting.reads <= 0 ? waiting.usage : null,
+        };
       },
     },
   });
