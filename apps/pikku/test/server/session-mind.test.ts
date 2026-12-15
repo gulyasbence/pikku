@@ -332,6 +332,35 @@ describe("a mind that is a session", () => {
     );
   });
 
+  it("counts usage from the stream once, even when it had to ask twice", async () => {
+    const { api, remembered, turn } = setUp({
+      respond: (asked) =>
+        asked.turn === 0 ? { nothing: true, text: "" } : toThePatch(asked),
+      usageAfterReads: undefined,
+    });
+
+    const read = spyOn(api.client.beta.agents.sessions.turns, "retrieve");
+
+    const first = await turn();
+    expect(
+      first.settled?.map(({ heartbeat, spend }) => [
+        heartbeat,
+        spend.usage.input,
+      ])
+    ).toStrictEqual([
+      [1, 3000],
+      [1, 3400],
+    ]);
+    expect(remembered()?.owed).toStrictEqual([]);
+    expect(remembered()?.inputs).toStrictEqual([3000, 3400]);
+
+    const second = await turn();
+    expect(second.settled?.map(({ heartbeat }) => heartbeat)).toStrictEqual([
+      2,
+    ]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("says what a turn cost during the turn after it", async () => {
     const { turn } = setUp({ baseTokens: 8000, tokensPerTurn: 200 });
     const first = await turn();
@@ -927,6 +956,30 @@ describe("a turn that ends with no answer", () => {
 });
 
 describe("a turn that fails", () => {
+  it("keeps streamed usage across a restart if the turn times out before idle", async () => {
+    const stop = new AbortController();
+
+    const { remembered, turn } = setUp({
+      sending: (event) => {
+        if (event.type === "agent.session.turn.completed") {
+          stop.abort();
+        }
+      },
+      usageAfterReads: undefined,
+    });
+
+    const failure = await failureOf(turn({ signal: stop.signal }));
+    expect(failure.settled).toStrictEqual([]);
+    expect(remembered()?.owed).toStrictEqual([]);
+
+    const resumed = setUp({}, remembered());
+    const next = await resumed.turn({ heartbeat: 2 });
+    expect(next.settled).toMatchObject([
+      { heartbeat: 1, spend: { usage: { input: 3000, output: 40 } } },
+    ]);
+    expect(resumed.remembered()?.unheard).toStrictEqual([]);
+  });
+
   it("still says what earlier turns cost", async () => {
     const { turn } = setUp({
       respond: (asked) =>

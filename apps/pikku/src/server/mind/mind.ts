@@ -20,9 +20,8 @@ export interface Spend {
 }
 
 /**
- * What an earlier turn cost, learned after that turn was over. A model may
- * not say what a turn cost until a moment after it ends, and the next turn
- * does not wait for it.
+ * One cost to add to a heartbeat's record. The API may give it at the end
+ * of the turn or on a later heartbeat. Two askings have two costs.
  */
 export interface Settled {
   heartbeat: number;
@@ -37,7 +36,7 @@ export interface Turn {
    * costs nothing leaves this out.
    */
   spend?: Spend | null;
-  /** What earlier turns cost, where that has only now become known. */
+  /** Costs to add to the named heartbeats, separate from `spend`. */
   settled?: readonly Settled[];
 }
 

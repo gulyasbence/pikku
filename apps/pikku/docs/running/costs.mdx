@@ -49,7 +49,7 @@ Two things would change that:
 ## What keeps the bill small
 
 - **A daily limit.** `DAILY_BUDGET_DOLLARS` is the most that may be spent in a day, and is 10 by default. Once it is reached Pikku goes to bed and sleeps until the first waking after the next day of spending begins, at midnight UTC.
-- **A limit on every session.** Each session carries a spending limit that the API itself enforces, from five cents for judging a gift to a dollar for a day of turns.
+- **A limit on every session.** Each session carries a [spending limit](https://developers.openai.com/api/docs/guides/agents-api/sessions/manage#set-a-session-budget), from five cents for judging a gift to a dollar for the mind's session. The API can take time to notice the limit has been reached, so a session can go over it.
 - **A slower pace when the cache stops helping.** See [The loop](/docs/mind/loop#spending-has-a-ceiling).
 - **A pause.** From [the admin page](/docs/running/admin), Pikku can be put to bed until resumed. Nothing that costs money is started while Pikku is paused.
 

@@ -3,7 +3,7 @@ import type { SessionCreateParams } from "openai/resources/beta/agents/sessions/
 
 import { noTools, removeSession, removeStrays } from "./session-mind.ts";
 import type { ToolResult, TurnOutcome } from "./turn.ts";
-import { followTurn, usageOf } from "./turn.ts";
+import { followTurn, withUsage } from "./turn.ts";
 
 /**
  * Asks a model one question in a session of its own, and removes the session
@@ -31,7 +31,7 @@ export interface AskOptions {
  */
 const STRAY_AFTER_SECONDS = 600;
 
-/** How long to wait for the answer's cost, which the API adds afterwards. */
+/** How long to wait if the API has yet to give the answer's cost. */
 const COST_WAIT = { everyMs: 300, forMs: 8000 };
 
 /**
@@ -71,18 +71,8 @@ export const askOnce = async (options: AskOptions): Promise<TurnOutcome> => {
       sessionId: null,
     });
 
-    if (outcome.turnId === null) {
-      return outcome;
-    }
-
-    // The cost has to be read before the session goes, and its turns with it.
-    const usage = await usageOf(
-      api.turns,
-      { sessionId: outcome.sessionId, turnId: outcome.turnId },
-      COST_WAIT
-    );
-
-    return { ...outcome, usage };
+    // Wait for any missing counts before deleting the session and its turns.
+    return await withUsage(api.turns, outcome, COST_WAIT);
   } finally {
     if (opened !== null) {
       await removeSession(api, opened, log);

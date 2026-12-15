@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import type OpenAI from "openai";
 
@@ -74,6 +74,21 @@ const failingAtOnce = () => {
 };
 
 describe("asking a model one question", () => {
+  it("keeps usage from the stream without asking for it again", async () => {
+    const api = createFakeApi({ respond: () => ({ text: "Going out." }) });
+
+    const read = spyOn(
+      api.client.beta.agents.sessions.turns,
+      "retrieve"
+    ).mockRejectedValue(new Error("No route."));
+
+    const { outcome } = await ask(api.client);
+
+    expect(outcome.usage).toMatchObject({ input: 3000, output: 40 });
+    expect(read).not.toHaveBeenCalled();
+    expect(api.deleted).toStrictEqual(["sess_1"]);
+  });
+
   it("gives the answer and what it cost, and removes the session", async () => {
     const api = createFakeApi({
       respond: () => ({ text: "Going out." }),

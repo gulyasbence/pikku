@@ -32,7 +32,7 @@ It does this for two kinds of turn: one where the model acts by calling a tool, 
 
 ## How it keeps to its budget
 
-The script keeps its own count of what it has spent and stops at the budget. Every session it opens also carries what is left of the budget as a spending limit of its own, so the API itself will stop a session that runs away.
+The script keeps its own count of what it has spent and stops at the budget. Every session it opens also carries what is left of the budget as a spending limit of its own. The API can take time to notice a limit has been reached, so a session can go over it.
 
 ## Inside the Workers runtime
 
@@ -56,17 +56,19 @@ Run in December 2026 with version 7.69 of the `openai` package: 100 heartbeats f
 
 Pikku's mind uses `gpt-6-luna` with the answer as the action. It was the quickest and the cheapest, and the thoughts read best: written together with the action, a thought says why Pikku is doing something. Written after a tool call, it tends to describe what Pikku is already doing.
 
-## What the documentation does not say
+## What the test turned up
 
-A few things the test turned up:
+These were observations from the December run. The API can change between runs.
 
 - **The API's built-in instructions add about 7,000 input tokens to every model call.** Nearly all of them are cached after a session's first turn.
-- **The event stream never carries a turn's token usage.** It is added to the turn about a second after the turn ends, so the cost of a turn has to be asked for afterwards.
+- **No turn in the test reported its token usage on the stream.** The counts usually appeared on the saved turn about a second later.
 - **An `Idempotency-Key` does not stop a second session being created.** So the server writes down which session it opened, and does not rely on the API to notice a repeat.
 - **More than half of a short turn passes before the model starts.**
 - **A turn can end with nothing on its stream.** Now and then a turn is marked completed with no answer and no other item on the stream. The one whose usage was looked at had been billed for 43 output tokens all the same, which is an answer's worth.
 
-Each of these shaped the mind: sessions are long so that the instructions stay cached, a turn's cost is collected after the turn, every step is saved so that a restart never opens a second session by mistake, and a turn that ends with no answer is read back from its session and, if the answer is not there, asked again. See [The loop](/docs/mind/loop) and [How Pikku decides](/docs/mind/turns#from-answer-to-island).
+Pikku keeps sessions long so the instructions stay cached. It saves a session's ID as soon as it arrives and looks for stray sessions by their labels. When a turn ends without an answer, Pikku reads it back before asking again. See [How Pikku decides](/docs/mind/turns#from-answer-to-island).
+
+The [Agents API can report usage late](https://developers.openai.com/api/docs/guides/agents-api/observability#save-usage-before-deleting-a-session). Pikku keeps the first counts it gets for each turn, from the stream if they are there or by reading the turn back. Deleting the session takes its turns with it. See [The loop](/docs/mind/loop#spending-has-a-ceiling).
 
 ## Before changing the mind's code
 

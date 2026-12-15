@@ -97,6 +97,7 @@ const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
   const calls: ToolCall[] = [];
   const replies: ToolResult[] = [];
   const reached: (keyof Marks)[] = [];
+  const counts: number[] = [];
   let clock = 0;
 
   const outcome = followTurn({
@@ -116,6 +117,9 @@ const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
     onMark: (mark) => {
       reached.push(mark);
     },
+    onUsage: (_turnId, usage) => {
+      counts.push(usage.input);
+    },
     reply: async (_id, result) => {
       await Promise.resolve();
       replies.push(result);
@@ -123,7 +127,7 @@ const follow = (events: AgentSessionEvent[], sessionId: string | null) => {
     sessionId,
   });
 
-  return { calls, outcome, reached, replies };
+  return { calls, counts, outcome, reached, replies };
 };
 
 describe("following a turn", () => {
@@ -329,6 +333,23 @@ describe("following a turn", () => {
     });
   });
 
+  it("reports the turn's own usage only once if its last event is repeated", async () => {
+    const nested = event({
+      turn: { error: null, id: TURN, usage: USAGE },
+      turn_id: TURN,
+      type: "agent.session.turn.completed",
+      usage: null,
+    });
+
+    const { counts, outcome } = follow(
+      [turnCreated, nested, completed, idle],
+      "sess_1"
+    );
+
+    await expect(outcome).resolves.toMatchObject({ usage: { input: 1200 } });
+    expect(counts).toStrictEqual([1200]);
+  });
+
   it("ignores the end of a turn that is not the one it is following", async () => {
     const other = event({
       turn: { error: null, id: "turn_0", usage: USAGE },
@@ -504,7 +525,7 @@ describe("following a turn", () => {
   });
 });
 
-/** A turn as it comes off the stream, which never carries the usage. */
+/** A turn whose stream ended before its usage was known. */
 const ENDED: TurnOutcome = {
   calls: 0,
   commentary: null,

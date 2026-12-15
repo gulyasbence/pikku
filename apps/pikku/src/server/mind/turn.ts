@@ -14,11 +14,9 @@ import type { Usage } from "./cost.ts";
  * Follows one turn of a session from its event stream to the end, answering
  * tool calls on the way and noting when each thing happened.
  *
- * This is done by hand, rather than with the package's `sessions.stream`
- * helper, for three reasons. The helper makes three requests before each
- * turn starts. It does not pass the call ID to a tool handler, and the plan
- * keys its ledger of applied actions on that ID. And it cannot report a
- * refused action as a failed call with a reason.
+ * The package's `sessions.stream` can skip its idle check with `assumeIdle`.
+ * Opening the stream and sending the message separately also lets the mind
+ * say which request timed out and turn off padding on the stream.
  */
 
 export interface ToolCall {
@@ -88,6 +86,8 @@ export interface FollowOptions {
   onSession?: (sessionId: string) => void;
   /** Told the turn's ID as soon as it is known. */
   onTurn?: (turnId: string) => void;
+  /** Told the turn's token counts if they arrive before the session goes idle. */
+  onUsage?: (turnId: string, usage: Usage) => void;
   /** Told of each mark as the turn reaches it. */
   onMark?: (mark: keyof Marks) => void;
   /** Milliseconds since the turn was sent. */
@@ -122,10 +122,8 @@ const USAGE_WAIT: UsageWait = { everyMs: 300, forMs: 10_000 };
 
 /**
  * A turn's token usage, read back from the API, or null if it cannot be had.
- * The event stream does not carry the usage: the API adds it to the turn
- * about a second after the turn ends, so this reads the turn back until it
- * is there or the wait is over. It has to be done before the session is
- * deleted.
+ * The turn can end before the API has added its usage. Read it back until
+ * the counts are there or the wait is over, before deleting the session.
  */
 export const usageOf = async (
   turns: TurnReader,
@@ -372,7 +370,15 @@ const noteEnd = (
 
   const { error } = event.turn;
   progress.status = STATUSES[event.type];
-  progress.usage = toUsage(event.usage ?? event.turn.usage);
+
+  if (progress.usage === null) {
+    progress.usage = toUsage(event.usage ?? event.turn.usage);
+
+    if (progress.usage !== null) {
+      options.onUsage?.(event.turn_id, progress.usage);
+    }
+  }
+
   progress.error = error === null ? null : `${error.code}: ${error.message}`;
   reach(progress, options, "ended");
 };

@@ -34,7 +34,7 @@ import {
 } from "../../../src/world/clock.ts";
 import { LETTERBOX_PLACE } from "../../../src/world/gifts.ts";
 import type { Answer, Asked } from "../../fake-agents-api.ts";
-import { clientWith } from "../../fake-agents-api.ts";
+import { clientWith, createFakeApi } from "../../fake-agents-api.ts";
 import { tinyJpeg } from "../../server/fixtures/tiny-jpeg.ts";
 import { tinyPng } from "../../server/fixtures/tiny-png.ts";
 import { pretendChecks, pretendOpenAi, scripted } from "./pretend.ts";
@@ -216,6 +216,38 @@ describe("the mind of a world with a key", () => {
     expect(instructions).toContain(
       "Why does the tide go out? The moon pulls it."
     );
+  });
+
+  it("records both streamed costs on the first heartbeat without waiting for another", async () => {
+    const api = createFakeApi({
+      respond: (asked) =>
+        asked.turn === 0 ? { nothing: true, text: "" } : toThePatch(asked),
+    });
+
+    const client = clientWith(
+      api.client.beta.agents.sessions,
+      pretendChecks().moderations
+    );
+
+    const costs = await runInDurableObject(
+      env.CreatureAgent.getByName("paying-at-once"),
+      async (agent: CreatureAgent, state) => {
+        await agent.lifecycle.start();
+        agent.useClient(client);
+        await agent.beatAt(nextDayAt(Date.now()));
+
+        return costsIn(state.storage.sql, "turns");
+      }
+    );
+
+    expect(costs).toHaveLength(1);
+    const [first] = costs;
+    expect(first).toMatchObject({
+      input_tokens: 6400,
+      model: MODELS.mind,
+      output_tokens: 80,
+    });
+    expect(first?.dollars).toBeCloseTo(priced(first, MODELS.mind), 9);
   });
 
   it("finds out what a turn cost during the next, at the price of its own model", async () => {

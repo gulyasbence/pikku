@@ -107,7 +107,7 @@ export interface SessionState {
   lastMove: string | null;
   owed: Owed[];
   /**
-   * What earlier turns cost, found and not yet passed on. A turn that runs
+   * What turns cost, found and not yet passed on. A turn that runs
    * out of time has nobody listening for them, so they wait here for the
    * next turn that ends in time.
    */
@@ -171,9 +171,8 @@ export interface SessionMindOptions {
 const ROTATE_AT_TOKENS = 20_000;
 
 /**
- * How many turns' input to judge a session's size by. Now and then the API
- * counts a turn's input twice over, so the smallest of a few is the one that
- * shows how big the session really is.
+ * A turn's input can include several model calls. Use the smallest of a few
+ * counts so that one expensive turn cannot cause a change of session.
  */
 const INPUTS_KEPT = 3;
 
@@ -549,6 +548,7 @@ interface Wait {
 interface Started {
   onSession: (id: string) => void;
   onTurn: (id: string) => void;
+  onUsage: (id: string, usage: Usage) => void;
   /** Told what the turn is waiting for, each time that changes. */
   waitFor: (what: string) => void;
 }
@@ -688,7 +688,7 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
     sessionId: string | null,
     text: string,
     signal: AbortSignal | undefined,
-    { onSession, onTurn, waitFor }: Started
+    { onSession, onTurn, onUsage, waitFor }: Started
   ): Promise<TurnOutcome> => {
     const sentAt = performance.now();
     const elapsed = (): number => performance.now() - sentAt;
@@ -726,6 +726,7 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
         onMark,
         onSession,
         onTurn,
+        onUsage,
         reply,
         sessionId: null,
       });
@@ -763,6 +764,7 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
       onCall: noTools,
       onMark,
       onTurn,
+      onUsage,
       reply,
       sessionId,
     });
@@ -856,36 +858,29 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
         : { stale: true, today }
     );
 
-    /** The turns this message has started, in the order they began. */
-    const begun: string[] = [];
-
-    /**
-     * This heartbeat's own costs, to be asked for later. A heartbeat that
-     * had to ask twice owes for both of its turns.
-     */
-    const own = (): Owed[] => {
-      const { sessionId } = state;
-
-      return sessionId === null
-        ? []
-        : begun.map((turnId) => ({ heartbeat, sessionId, turnId }));
-    };
+    // A heartbeat can ask twice. Keep each asking separately until the
+    // stream gives its cost or a later heartbeat reads it back.
+    const { owed, unheard } = state;
+    const pending = new Map<string, Owed>();
+    const reported: Settled[] = [];
 
     /** Finishes the bookkeeping for a turn, however it went. */
     const close = async (): Promise<void> => {
       wait.on = WAITS.costs;
       const paid = await paying;
+      const earlierInputs = fresh ? [] : [...state.inputs, ...paid.inputs];
       keep({
-        inputs: fresh
-          ? []
-          : [...state.inputs, ...paid.inputs].slice(-INPUTS_KEPT),
-        owed: [...paid.still, ...own()],
-        unheard: [...state.unheard, ...paid.settled],
+        inputs: [
+          ...earlierInputs,
+          ...reported.map(({ spend }) => spend.usage.input),
+        ].slice(-INPUTS_KEPT),
+        owed: [...paid.still, ...pending.values()],
+        unheard: [...unheard, ...paid.settled, ...reported],
       });
     };
 
     /**
-     * What earlier turns cost, to go with this turn's end. A turn that has
+     * Costs to pass on at this turn's end. A turn that has
      * run out of time has nobody listening, so it passes nothing on and the
      * costs are kept for the turn after.
      */
@@ -907,9 +902,21 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
       // A turn is paid for however it ends, so it is owed from the moment it
       // is known to have started. Kept at once, it is still owed if the turn
       // is cut short, or the server restarts before the turn is over.
-      onTurn: (id) => {
-        begun.push(id);
-        keep({ owed: [...state.owed, ...own().slice(-1)] });
+      onTurn: (turnId) => {
+        const { sessionId } = state;
+
+        if (sessionId !== null) {
+          pending.set(turnId, { heartbeat, sessionId, turnId });
+          keep({ owed: [...owed, ...pending.values()] });
+        }
+      },
+      onUsage: (turnId, usage) => {
+        pending.delete(turnId);
+        reported.push({ heartbeat, spend: spendOf(usage) });
+        keep({
+          owed: [...owed, ...pending.values()],
+          unheard: [...unheard, ...reported],
+        });
       },
       waitFor: (what) => {
         wait.on = what;

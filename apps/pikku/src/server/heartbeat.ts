@@ -123,7 +123,7 @@ export interface Step {
   done: Done | null;
   /** How the turn went, on the step that ends one. */
   turn: TurnRecord | null;
-  /** What earlier turns turned out to cost, to be added to their records. */
+  /** Costs to add to the records of this heartbeat or earlier ones. */
   settled: readonly Settled[];
 }
 

@@ -72,9 +72,8 @@ export interface FakeOptions {
   /** How many more each later turn reads. */
   tokensPerTurn?: number;
   /**
-   * How many times a turn has to be read back before its usage is there, as
-   * with the real API. Left out, the stream carries the usage, which the real
-   * API does not do.
+   * How many times a turn has to be read back before its usage is there.
+   * Left out, the stream carries the usage.
    */
   usageAfterReads?: number;
   /** When a session opened now was created, in seconds. Left out, now. */

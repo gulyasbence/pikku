@@ -14,7 +14,7 @@ A session is one long conversation. It remembers its own turns, so the model see
 A new session is started:
 
 - **each morning at six**, when a day begins;
-- **when one has grown too big to be cheap**, which is when each of the last three turns read more than 20,000 tokens. It goes by the smallest of three because the API now and then counts a turn's input twice over;
+- **when one has grown too big to be cheap**, which is when each of the last three turns read more than 20,000 tokens. One turn can include several model calls, so a single high count tells little about how much the next turn will read;
 - **when what the session was made with has changed**: the instructions, which grow with [who Pikku has become](/docs/mind/memory), the model or its settings;
 - **after anything goes wrong with one**, such as a turn that fails or is cut short by a restart.
 
@@ -128,7 +128,7 @@ The answer is the action. The model does not call a tool to act, which was measu
     turn starts a new session.
 
     Now and then a turn ends with no answer on its stream, though it [may
-    have been billed for one](/docs/reference/agents-api#what-the-documentation-does-not-say).
+    have been billed for one](/docs/reference/agents-api#what-the-test-turned-up).
     So what the session kept of the turn is read back, and the answer taken
     from there if it is there. If it is not, the same message is sent once
     more, in the same session. A turn that still has no answer has failed.

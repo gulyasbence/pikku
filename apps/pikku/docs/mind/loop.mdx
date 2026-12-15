@@ -63,10 +63,12 @@ The same is true of every other line a model writes that is shown to anyone: a m
 
 ## Spending has a ceiling
 
-What each turn costs is logged, worked out from the tokens it used and the model's price. A turn that had to [ask the model twice](/docs/mind/turns#from-answer-to-island) is logged with what both askings cost.
+The server estimates what each turn costs from the tokens it used and the model's price. If the Agents API sends the counts as the turn ends, the server saves them straight away. Otherwise it asks for them during the next turn. When Pikku has to [ask the model twice](/docs/mind/turns#from-answer-to-island), each asking is counted once.
+
+The jobs that ask one question, such as judging a gift or going over the day, also keep any counts that come with the answer. If the counts are missing, they wait up to eight seconds for them before clearing away the session.
 
 - **A daily limit.** Once the day's total reaches `DAILY_BUDGET_DOLLARS`, Pikku goes to bed and sleeps until the first waking after the next spending day begins. Money is real, so its day is a real one: midnight to midnight UTC, however fast the island's clock is running.
-- **A limit on every session.** Each session the server opens carries a spending limit of its own, enforced by the API: a dollar for the mind's session, fifty cents for a night's remembering, twenty-five cents for making a thing, ten cents for a look at the web and five cents for judging a gift. A session normally spends a small fraction of its limit.
+- **A limit on every session.** The server asks the API to limit the mind's session to a dollar, a night's remembering to fifty cents, making a thing to twenty-five cents, a look at the web to ten cents and judging a gift to five cents. A session can go over its limit while the API catches up.
 - **A slower pace when the cache stops helping.** Input that is not read from the prompt cache costs many times more. The loop keeps a running tally of how much recent input was cached, and if that falls well short of what is expected, the gaps between turns grow, up to four times as long.
 
 ## It can be stopped by hand
