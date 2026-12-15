@@ -252,23 +252,9 @@ export const createSessionMind = (options: MindOptions): SessionMind => {
 
     const { id } = session;
 
-    const events = await api.events.stream(
+    const events = api.stream(
       id,
-      { include_obfuscation: false },
-      { signal }
-    );
-
-    await api.events.create(
-      id,
-      {
-        events: [
-          {
-            input: [{ content: [{ text, type: "input_text" }], role: "user" }],
-            type: "agent.session.input.message",
-          },
-        ],
-        "Idempotency-Key": crypto.randomUUID(),
-      },
+      { assumeIdle: true, input: text },
       { signal }
     );
 

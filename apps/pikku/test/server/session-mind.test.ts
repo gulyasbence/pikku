@@ -280,6 +280,21 @@ const overhearing = async <Done>(
 };
 
 describe("a mind that is a session", () => {
+  it("continues without a session read and gives each message its own retry key", async () => {
+    const { api, turn } = setUp();
+    await turn();
+    const { sessions } = api.client.beta.agents;
+    const read = spyOn(sessions, "retrieve");
+    const send = spyOn(sessions.events, "create");
+    await turn();
+    await turn();
+
+    expect(read).not.toHaveBeenCalled();
+    const keys = send.mock.calls.map(([, body]) => body["Idempotency-Key"]);
+    expect(keys).toStrictEqual([expect.any(String), expect.any(String)]);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
   it("opens one session and gives it every turn", async () => {
     const { api, calls, turn } = setUp();
     const first = await turn();
@@ -956,6 +971,26 @@ describe("a turn that ends with no answer", () => {
 });
 
 describe("a turn that fails", () => {
+  it("closes the subscription on a failed send and starts fresh next time", async () => {
+    const { api, calls, remembered, turn } = setUp();
+    await turn();
+    const { events } = api.client.beta.agents.sessions;
+    const listen = spyOn(events, "stream");
+    Object.assign(events, { create: unreachable });
+    const stop = new AbortController();
+
+    await expect(turn({ signal: stop.signal })).rejects.toThrow("No route.");
+    expect(stop.signal.aborted).toBe(false);
+    expect(listen.mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
+    expect(remembered()?.stale).toBe(true);
+    expect(remembered()?.owed).toStrictEqual([]);
+    expect(calls).toHaveLength(1);
+
+    await turn();
+    expect(api.deleted).toStrictEqual(["sess_1"]);
+    expect(remembered()?.sessionId).toBe("sess_2");
+  });
+
   it("keeps streamed usage across a restart if the turn times out before idle", async () => {
     const stop = new AbortController();
 
@@ -1351,7 +1386,9 @@ const stuckAt = async (
   }
 
   if (request === "stream") {
-    Object.assign(sessions.events, { stream: () => never });
+    Object.assign(sessions.events, {
+      stream: () => ({ withResponse: () => never }),
+    });
   }
 
   if (request === "send") {

@@ -11,6 +11,8 @@ Pikku's mind is a language model that is shown the world and picks one thing to 
 
 A session is one long conversation. It remembers its own turns, so the model sees its recent life without being told it again, and most of what it reads each turn comes from the prompt cache, which is what keeps a turn cheap.
 
+Only Pikku's mind sends messages to the session. It waits for the session to go idle at the end of each turn, so the OpenAI SDK can take the next message without checking again (`assumeIdle`). The SDK opens the event stream before sending the message and closes it even if the send fails.
+
 A new session is started:
 
 - **each morning at six**, when a day begins;

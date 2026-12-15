@@ -701,6 +701,8 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
       }
     };
 
+    const follow = { elapsed, onCall: noTools, onMark, onTurn, onUsage, reply };
+
     if (sessionId === null) {
       waitFor(WAITS.opening);
 
@@ -719,55 +721,31 @@ export const createSessionMind = (options: SessionMindOptions): SessionMind => {
 
       waitFor(WAITS.beginning);
 
-      return await followTurn({
-        elapsed,
-        events,
-        onCall: noTools,
-        onMark,
-        onSession,
-        onTurn,
-        onUsage,
-        reply,
-        sessionId: null,
-      });
+      return await followTurn({ ...follow, events, onSession, sessionId });
     }
 
-    // The stream has to be open before the message goes, or the start of the
-    // turn could be missed.
+    // Only this mind writes to the session. It waits for idle before reusing
+    // it and leaves a session whose turn was cut short.
     waitFor(WAITS.listening);
+    let subscribed = false;
 
-    const events = await api.events.stream(
+    const events = api.stream(
       sessionId,
-      { include_obfuscation: false },
-      { signal }
-    );
-
-    waitFor(WAITS.sending);
-    await api.events.create(
-      sessionId,
+      { assumeIdle: true, input: text },
       {
-        events: [
-          {
-            input: [{ content: [{ text, type: "input_text" }], role: "user" }],
-            type: "agent.session.input.message",
-          },
-        ],
-      },
-      { signal }
+        // The SDK opens the stream first, then sends the message. Keep the
+        // two requests distinct in the record of a turn that runs out of time.
+        onCallFinished: ({ outcome }) => {
+          if (outcome === "success") {
+            waitFor(subscribed ? WAITS.beginning : WAITS.sending);
+            subscribed = true;
+          }
+        },
+        signal,
+      }
     );
 
-    waitFor(WAITS.beginning);
-
-    return await followTurn({
-      elapsed,
-      events,
-      onCall: noTools,
-      onMark,
-      onTurn,
-      onUsage,
-      reply,
-      sessionId,
-    });
+    return await followTurn({ ...follow, events, sessionId });
   };
 
   const takeTurn = async (

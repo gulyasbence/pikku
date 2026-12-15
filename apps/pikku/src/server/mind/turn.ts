@@ -14,9 +14,8 @@ import type { Usage } from "./cost.ts";
  * Follows one turn of a session from its event stream to the end, answering
  * tool calls on the way and noting when each thing happened.
  *
- * The package's `sessions.stream` can skip its idle check with `assumeIdle`.
- * Opening the stream and sending the message separately also lets the mind
- * say which request timed out and turn off padding on the stream.
+ * A new session, a follow-up message and a turn picked up part-way through
+ * all give the same events.
  */
 
 export interface ToolCall {

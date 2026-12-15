@@ -9,6 +9,7 @@ import type {
 } from "openai/resources/beta/agents/agents";
 import type { EventStreamParams } from "openai/resources/beta/agents/sessions/events";
 import type { SessionCreateParams } from "openai/resources/beta/agents/sessions/sessions";
+import { Sessions } from "openai/resources/beta/agents/sessions/sessions";
 
 import type { JsonObject } from "../src/server/json.ts";
 import type { ModerationClient } from "../src/server/mind/moderation.ts";
@@ -85,6 +86,7 @@ export interface FakeOptions {
 /** What a request may carry besides its body. */
 interface RequestOptions {
   headers?: Record<string, string>;
+  onCallFinished?: (event: { outcome: "success" }) => void;
   signal?: AbortSignal;
 }
 
@@ -180,9 +182,18 @@ export const toAsync = async function* toAsync(
   request?: RequestOptions,
   sending?: (event: AgentSessionEvent) => void
 ): AsyncGenerator<AgentSessionEvent> {
+  let sequence = 0;
+
   for (const next of events) {
-    sending?.(next);
-    yield next;
+    sequence += 1;
+
+    const delivery = {
+      ...next,
+      event_id: next.event_id ?? `event_${sequence}`,
+    };
+
+    sending?.(delivery);
+    yield delivery;
     checkGoing(request);
   }
 };
@@ -375,16 +386,7 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     const turnId = `turn_${session.id}_${session.turns}`;
     turnsOf.set(turnId, session.id);
 
-    const answer = options.respond({
-      hasImage: message.some((part) =>
-        part.content.some((content) => content.type === "input_image")
-      ),
-      model: session.model,
-      text: wordsOf(message),
-      tools: session.tools,
-      turn: turnsRun,
-    });
-
+    const turn = turnsRun;
     turnsRun += 1;
     // The message that began a turn is kept with it.
     keepItem(turnId, {
@@ -401,6 +403,17 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
       turn: { id: turnId, subagent_id: null },
       turn_id: turnId,
       type: "agent.session.turn.created",
+    });
+
+    // The turn is already known, and owed for, when the model starts work.
+    const answer = options.respond({
+      hasImage: message.some((part) =>
+        part.content.some((content) => content.type === "input_image")
+      ),
+      model: session.model,
+      text: wordsOf(message),
+      tools: session.tools,
+      turn,
     });
 
     if (answer.search) {
@@ -533,6 +546,15 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     }
   };
 
+  const subscribe = async (id: string, request?: RequestOptions) => {
+    await Promise.resolve();
+    checkGoing(request);
+    const events = toAsync(listen(find(id)), request, options.sending);
+    request?.onCallFinished?.({ outcome: "success" });
+
+    return Object.assign(events, { controller: new AbortController() });
+  };
+
   const client = clientWith({
     create: async (params: SessionCreateParams, request?: RequestOptions) => {
       await Promise.resolve();
@@ -591,16 +613,22 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
         for (const input of params.events) {
           take(session, input);
         }
+
+        request?.onCallFinished?.({ outcome: "success" });
       },
-      stream: async (
+      stream: (
         id: string,
         _params?: EventStreamParams,
         request?: RequestOptions
       ) => {
-        await Promise.resolve();
-        checkGoing(request);
+        const stream = subscribe(id, request);
 
-        return toAsync(listen(find(id)), request, options.sending);
+        return Object.assign(stream, {
+          withResponse: async () => ({
+            data: await stream,
+            response: new Response(null),
+          }),
+        });
       },
     },
     // Every session whose metadata has all the pairs asked for.
@@ -619,6 +647,8 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
 
       return view(find(id));
     },
+    // Use the SDK's own subscription, input and cleanup against these events.
+    stream: Sessions.prototype.stream,
     turns: {
       items: {
         // What a session kept of a turn. A turn goes when its session does.
