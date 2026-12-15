@@ -129,7 +129,7 @@ describe("the mind of a world with a key", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("minded"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         await agent.beatAt(nextDayAt(Date.now()));
 
@@ -169,7 +169,7 @@ describe("the mind of a world with a key", () => {
       env.CreatureAgent.getByName("grown"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         saveMemory(sql, {
           ...emptyMemory(),
@@ -224,7 +224,7 @@ describe("the mind of a world with a key", () => {
     const costs = await runInDurableObject(
       env.CreatureAgent.getByName("paying"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         const morning = nextDayAt(Date.now());
         await agent.beatAt(morning);
@@ -258,7 +258,7 @@ describe("the mind of a world with a key", () => {
     const costs = await runInDurableObject(
       env.CreatureAgent.getByName("paying-twice"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         const morning = nextDayAt(Date.now());
         await agent.beatAt(morning);
@@ -341,7 +341,7 @@ describe("a gift left in a world with a key", () => {
       env.CreatureAgent.getByName("letterbox"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         agent.useMind(scripted(homebody));
         const left = await agent.leaveGift(A_PICTURE);
@@ -392,7 +392,7 @@ describe("a gift left in a world with a key", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("guarded"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         agent.useMind(scripted(homebody));
         const left = await agent.leaveGift(aNote("Something foul."));
@@ -432,7 +432,7 @@ describe("a gift left in a world with a key", () => {
     const gifts = await runInDurableObject(
       env.CreatureAgent.getByName("untidy"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(untidy);
         agent.useMind(scripted(homebody));
         await agent.leaveGift(aNote("Hello from the mainland!"));
@@ -471,7 +471,7 @@ describe("a day in a world with a key", () => {
       env.CreatureAgent.getByName("dreamer"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         agent.useMind(scripted(homebody, "I shall stay in today."));
         const bedtime = nextDayAt(Date.now()) + LAST_SLEEP_MS;
@@ -535,7 +535,7 @@ describe("something looked up in a world with a key", () => {
       env.CreatureAgent.getByName("reader"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(pretend.client);
         agent.useMind(scripted(bookish));
         const there = nextDayAt(Date.now()) + WALK_MS;
@@ -685,7 +685,7 @@ describe("something made in a world with a key", () => {
       env.CreatureAgent.getByName("workshop"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useClient(workshop.client);
         agent.useMind(scripted(towardsKite));
         const morning = nextDayAt(Date.now());
@@ -762,7 +762,7 @@ describe("a world with a key and no pretend API", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("unswapped"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         // The check on words is asked for with the client the world built
         // for itself, and a check that cannot be made is a fail.
         const left = await agent.leaveGift(aNote("Hello from the mainland!"));

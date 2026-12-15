@@ -211,6 +211,9 @@ describe("the one world, asked past the Worker for another", () => {
     const kept = await runInDurableObject(
       pikku(),
       async (agent: CreatureAgent, state) => {
+        // Start the SDK and its tables first. Calling onStart directly
+        // then repeats just the part of waking up that belongs to Pikku.
+        await agent.lifecycle.start();
         state.storage.sql.exec(
           "INSERT INTO cf_agents_sub_agents (class, name, created_at) VALUES ('CreatureAgent', 'copy', 0)"
         );
@@ -649,7 +652,7 @@ describe("the loop", () => {
           scale: 1,
           worldAt: nextDayAt(real) + MINUTE,
         });
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         agent.tick();
         const begun = agent.readAdmin()?.loop;
@@ -681,6 +684,7 @@ describe("the loop", () => {
     const ticks = await runInDurableObject(
       env.CreatureAgent.getByName("rescheduled"),
       async (agent: CreatureAgent) => {
+        await agent.lifecycle.start();
         // A tick left over from a clock that ran faster than life.
         await agent.scheduleEvery(1, "tick");
         await agent.onStart();
@@ -739,7 +743,7 @@ describe("the diary", () => {
     const rows = await runInDurableObject(
       env.CreatureAgent.getByName("diarist"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         await agent.beatAt(nextDayAt(Date.now()));
 
@@ -784,7 +788,7 @@ describe("the diary", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("stuck"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(stuck);
         const morning = nextDayAt(Date.now());
         await agent.beatAt(morning);
@@ -914,7 +918,7 @@ describe("memory", () => {
     const kept = await runInDurableObject(
       env.CreatureAgent.getByName("rememberer"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(watching);
         const { sql } = state.storage;
 
@@ -950,7 +954,7 @@ describe("memory", () => {
     const page = await runInDurableObject(
       env.CreatureAgent.getByName("listed"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         saveMemory(state.storage.sql, {
           ...emptyMemory(),
           made: 3,
@@ -1011,7 +1015,7 @@ describe("what Pikku wonders about", () => {
       env.CreatureAgent.getByName("wonderer"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(pondering(seen));
         saveQuestions(sql, {
           ...emptyQuestions(),
@@ -1042,7 +1046,7 @@ describe("what Pikku wonders about", () => {
       env.CreatureAgent.getByName("thinker"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         saveQuestions(sql, {
           ...emptyQuestions(),
           made: 7,
@@ -1123,7 +1127,7 @@ describe("a night's sleep", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("sleeper"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         agent.useSleeper(async (night) => {
           nights.push(night);
@@ -1189,7 +1193,7 @@ describe("a night's sleep", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("up-late"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         agent.useSleeper((night) => {
           nights.push(night);
@@ -1277,7 +1281,7 @@ describe("a night's sleep", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("restless"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         agent.useSleeper(() =>
           Promise.reject(new TurnError("It broke.", SLEEP_SPEND))
@@ -1358,7 +1362,7 @@ describe("a night's sleep", () => {
       env.CreatureAgent.getByName("held-night"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         const bedtime = nextDayAt(Date.now()) + LAST_SLEEP_MS;
         await agent.beatAt(bedtime - LAST_SLEEP_MS);
@@ -1410,7 +1414,7 @@ describe("a night's sleep", () => {
       env.CreatureAgent.getByName("missed-night"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
         agent.useSleeper((night) => {
           nights.push(night);
@@ -1460,7 +1464,7 @@ describe("a night's sleep", () => {
       env.CreatureAgent.getByName("blank-day"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(pondering([]));
         agent.useSleeper((night) => {
           nights.push(night);
@@ -1502,7 +1506,7 @@ describe("a night's sleep", () => {
       env.CreatureAgent.getByName("undone"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         const snug = remembered("m1", "The Hollow is snug when it rains.", 0.5);
         saveMemory(sql, { ...emptyMemory(), made: 1, memories: [snug] });
         agent.useMind(thoughtful);
@@ -1568,7 +1572,7 @@ describe("sitting with the animals", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("neighbour"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(neighbourly(seen));
         // Pikku wakes in the Hollow, where the frogs live.
         const morning = nextDayAt(Date.now());
@@ -1646,7 +1650,7 @@ describe("looking something up", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("bookworm"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(bookish(seen));
         agent.useReader((topic) => {
           topics.push(topic);
@@ -1734,7 +1738,7 @@ describe("looking something up", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("unlucky"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(bookish(seen));
         // No reader is set: the tests have no key, so there is none.
         const there = nextDayAt(Date.now()) + WALK_MS;
@@ -1777,7 +1781,7 @@ describe("looking something up", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("cut-off"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(bookish([]));
         agent.useReader(() =>
           Promise.reject(new TurnError("The page would not load.", found.spend))
@@ -1853,7 +1857,7 @@ describe("a cost that is known late", () => {
     const rows = await runInDurableObject(
       env.CreatureAgent.getByName("late-payer"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(payingLate());
         const morning = nextDayAt(Date.now());
         await agent.beatAt(morning);
@@ -1944,7 +1948,7 @@ describe("a mind that takes its time", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("slow-thinker"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(slow(150));
         const morning = nextDayAt(Date.now());
 
@@ -1979,7 +1983,7 @@ describe("the daily budget", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("spendthrift"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
         saveWorld(sql, {
           ...out,
@@ -2038,15 +2042,22 @@ describe("a heartbeat cut short by a restart", () => {
     const before = await runInDurableObject(
       stub,
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(unanswering);
         const started = agent.startBeat(morning);
+        // A fiber starts asynchronously. Evict only once the turn is on disk.
+        await expect
+          .poll(() => pendingIn(state.storage.sql))
+          .toMatchObject({
+            attempts: 1,
+            heartbeat: 1,
+          });
+        const tasks = await agent.tasks.list();
 
         return {
-          fibers: state.storage.sql
-            .exec("SELECT name FROM cf_agents_runs")
-            .toArray(),
+          busy: agent.readAdmin()?.loop.busy,
           started,
+          tasks: tasks.map((task) => task.status),
         };
       }
     );
@@ -2058,16 +2069,18 @@ describe("a heartbeat cut short by a restart", () => {
       stub,
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        const recovered = vi.spyOn(agent, "onFiberRecovered");
+        await agent.lifecycle.start();
         agent.useMind(thoughtful);
-        const fibers = sql.exec("SELECT name FROM cf_agents_runs").toArray();
+        const tasks = await agent.tasks.list();
         const pending = pendingIn(sql);
         await agent.beatAt(morning + 1000);
 
         return {
           busy: agent.readAdmin()?.loop.busy,
-          fibers,
           pending,
+          recovered: recovered.mock.calls,
+          tasks,
           thought: agent.state?.thought,
           turns: sql.exec("SELECT heartbeat, ok FROM turns").toArray(),
         };
@@ -2075,11 +2088,16 @@ describe("a heartbeat cut short by a restart", () => {
     );
 
     expect(before).toStrictEqual({
-      fibers: [{ name: "heartbeat" }],
+      busy: ["heartbeat"],
       started: true,
+      tasks: ["running"],
     });
     // The turn that was under way is still on record, and nothing is running.
-    expect(after).toMatchObject({ busy: [], fibers: [] });
+    expect(after).toMatchObject({
+      busy: [],
+      recovered: [[{ name: "heartbeat", recoveryReason: "interrupted" }]],
+      tasks: [],
+    });
     expect(after.pending).toMatchObject({ attempts: 1, heartbeat: 1 });
     expect(after.turns).toStrictEqual([{ heartbeat: 1, ok: 1 }]);
     expect(after.thought).toBe("Off for a snack.");
@@ -2130,7 +2148,7 @@ describe("a world stored without its loop", () => {
         // both or neither. This is the half that is guarded against.
         migrate(sql);
         saveWorld(sql, createWorld(1, Date.now()));
-        await agent.onStart();
+        await agent.lifecycle.start();
         const happened = await agent.placeEvent("A boat went by.");
 
         return {

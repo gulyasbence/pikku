@@ -55,7 +55,7 @@ describe("signing Pikku in to X", () => {
     await runInDurableObject(
       env.CreatureAgent.getByName(CREATURE_NAME),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(playing().mind);
         agent.useX(x.ask);
       }
@@ -98,7 +98,7 @@ describe("signing Pikku in to X", () => {
     await runInDurableObject(
       env.CreatureAgent.getByName(CREATURE_NAME),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         await signIn(agent, x);
       }
     );
@@ -120,7 +120,7 @@ describe("signing Pikku in to X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("signs-out-unheard"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         await signIn(agent, x);
         x.down = true;
         const page = await agent.disconnectX();
@@ -147,7 +147,7 @@ describe("signing Pikku in to X", () => {
     const went = await runInDurableObject(
       env.CreatureAgent.getByName("one-ticket"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useX(x.ask);
         const stranger = await agent.finishX("a-ticket-nobody-gave", "a-code");
         const begun = await agent.connectX(ORIGIN);
@@ -170,7 +170,7 @@ describe("signing Pikku in to X", () => {
       env.CreatureAgent.getByName("late-and-refused"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useX(x.ask);
         const slow = await agent.connectX(ORIGIN);
         const ticket = x.allow(slow.ok ? slow.url : "");
@@ -211,7 +211,7 @@ describe("signing Pikku in to X", () => {
       env.CreatureAgent.getByName("wrong-account"),
       async (agent: CreatureAgent, state) => ({
         outcome: await (async () => {
-          await agent.onStart();
+          await agent.lifecycle.start();
 
           return await signIn(agent, x);
         })(),
@@ -233,7 +233,7 @@ describe("signing Pikku in to X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("capitals"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const outcome = await signIn(agent, x);
 
         return { account: agent.readAdmin()?.x?.account, outcome };
@@ -253,7 +253,7 @@ describe("signing Pikku in to X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("no-exchange"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         // With no pretend X to ask, the world asks the network and is refused.
         const begun = await agent.connectX(ORIGIN);
         const { state: ticket } = x.allow(begun.ok ? begun.url : "");
@@ -290,7 +290,7 @@ describe("staying signed in to X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("signed-out-during-exchange"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useX(x.ask);
         const begun = await agent.connectX(ORIGIN);
         const ticket = x.allow(begun.ok ? begun.url : "");
@@ -315,7 +315,7 @@ describe("staying signed in to X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("changed-during-account-check"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useX(async (url, init) => {
           const response = await x.ask(url, init);
 

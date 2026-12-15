@@ -419,7 +419,7 @@ describe("the post office's roster and Pikku's mail", () => {
     const trouble = await runInDurableObject(
       env.CreatureAgent.getByName("mail-unreachable"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(playing().mind);
         agent.useJudge(judging());
         await collect(agent);

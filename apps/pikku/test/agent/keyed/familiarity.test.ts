@@ -78,7 +78,7 @@ const visit = async (name: string) => {
     async (agent: CreatureAgent, state) => {
       const { sql } = state.storage;
       before(sql);
-      await agent.onStart();
+      await agent.lifecycle.start();
       agent.useClient(pretend.client);
       const restored = loadWorld(sql)?.familiar;
       await agent.beatAt(WAKING);

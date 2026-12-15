@@ -106,7 +106,7 @@ describe("a home of Pikku's own", () => {
         saveClock(sql, { realAt: Date.now(), scale: 1, worldAt: AT });
         saveWorld(sql, createWorld(1, AT));
         saveLoop(sql, createLoop(AT));
-        await agent.onStart();
+        await agent.lifecycle.start();
         gallery(sql, 10);
         sql.exec("UPDATE makes SET shows = 'A bright leaf' WHERE id < 4");
         sql.exec("UPDATE makes SET discarded_at = ? WHERE id = 3", AT);
@@ -168,7 +168,7 @@ describe("a home of Pikku's own", () => {
         saveClock(sql, { realAt: Date.now(), scale: 1, worldAt: AT });
         saveWorld(sql, createWorld(1, AT));
         saveLoop(sql, createLoop(AT));
-        await agent.onStart();
+        await agent.lifecycle.start();
         gallery(sql, 3);
         agent.useMind(placing(1, "bedside"));
         await agent.beatAt(AT);
@@ -228,7 +228,7 @@ describe("a home of Pikku's own", () => {
     const before = await runInDurableObject(
       stub,
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
         saveWorld(sql, createWorld(1, AT));
         saveLoop(sql, createLoop(AT));
@@ -250,7 +250,7 @@ describe("a home of Pikku's own", () => {
     const after = await runInDurableObject(
       stub,
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const saved = agent.state?.display;
         agent.useMind(placing(2, "bedside"));
         await agent.beatAt(AT + STEP);

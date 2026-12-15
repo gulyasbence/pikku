@@ -233,7 +233,7 @@ describe("a note left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("gifted"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         // Pikku is off at the Cove when the note is left.
         const target: Target = { place: "cove" };
         agent.useMind(seeker(seen, target));
@@ -336,7 +336,7 @@ describe("a second gift under the same name", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("regular"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         wakeByLetterbox(state);
         agent.useMind(seeker(seen, { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
@@ -396,7 +396,7 @@ describe("a letterbox with several things in it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("popular"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         wakeByLetterbox(state);
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker([], target));
@@ -462,7 +462,7 @@ describe("a letterbox with several things in it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("prompt"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         wakeByLetterbox(state);
         agent.useMind(seeker(seen, { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
@@ -516,7 +516,7 @@ describe("a letterbox with several things in it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("sitting"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         wakeByLetterbox(state);
         agent.useMind(sitter);
         agent.useGiftChecks(TRUSTING);
@@ -553,7 +553,7 @@ describe("a letterbox with several things in it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("sound-asleep"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
@@ -579,7 +579,7 @@ describe("a letterbox with several things in it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("held-post"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         wakeByLetterbox(state);
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
@@ -616,7 +616,7 @@ describe("what a visitor may leave", () => {
     const answers = await runInDurableObject(
       env.CreatureAgent.getByName("generous"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
         const first = await agent.leaveGift(aNote("One."));
@@ -655,7 +655,7 @@ describe("what a visitor may leave", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("crowded"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
         const answers: GiftAnswer[] = [];
@@ -687,7 +687,7 @@ describe("what a visitor may leave", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("twice-over"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         // Two things are checked at once, and neither is through first.
         agent.useGiftChecks({ picture: trustWords, words: passingTogether(2) });
@@ -725,7 +725,7 @@ describe("what a visitor may leave", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("guarded"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const checked: string[] = [];
         agent.useGiftChecks({
           picture: trustWords,
@@ -767,7 +767,7 @@ describe("what a visitor may leave", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("second-thoughts"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         // A check that minds one word, and nothing else.
         agent.useGiftChecks({
@@ -819,7 +819,7 @@ describe("what a visitor may leave", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("shut"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         // No checks and no judge are set: the tests have no key for either.
         const empty = await agent.leaveGift(aNote("Hello?"));
         agent.useGiftChecks(TRUSTING);
@@ -876,7 +876,7 @@ describe("what may be left from one address", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("one-household"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
         const whys: string[] = [];
@@ -920,7 +920,7 @@ describe("what may be left from one address", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("shared-house"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
         const first = await agent.leaveGift(fromNetwork(HOME));
@@ -949,7 +949,7 @@ describe("what may be left from one address", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("rude-house"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         agent.useGiftChecks({
           picture: trustWords,
@@ -990,7 +990,7 @@ describe("what may be left from one address", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("crowded-house"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         agent.useGiftChecks(TRUSTING);
 
@@ -1026,7 +1026,7 @@ describe("what may be left from one address", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("rude-crowd"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         agent.useGiftChecks({
           picture: trustWords,
@@ -1068,7 +1068,7 @@ describe("what may be left from one address", () => {
       env.CreatureAgent.getByName("unlisted-house"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         agent.useGiftChecks({
           picture: trustWords,
@@ -1107,7 +1107,7 @@ describe("what may be left from one address", () => {
       env.CreatureAgent.getByName("next-day-house"),
       async (agent: CreatureAgent, state) => {
         const { sql } = state.storage;
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
 
@@ -1155,7 +1155,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName(CREATURE_NAME),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker([], target));
         agent.useGiftChecks({
@@ -1310,7 +1310,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("picky"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         const seen: Observation[] = [];
         agent.useMind(seeker(seen, target));
@@ -1345,7 +1345,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("mislaid"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker([], target));
         agent.useGiftChecks(TRUSTING);
@@ -1385,7 +1385,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("stuck-fast"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging({ caption: "A blur.", outcome: "gone" }));
@@ -1444,7 +1444,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("not-begun"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
@@ -1478,7 +1478,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("stuck-overnight"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging({ caption: "A blur.", outcome: "gone" }));
@@ -1514,7 +1514,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("no-room"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
         const before = await picturesStored();
@@ -1556,7 +1556,7 @@ describe("a picture left for Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("on-its-way"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(seeker([], { place: LETTERBOX_PLACE }));
         agent.useGiftChecks(TRUSTING);
         agent.useJudge(judging(KEEPS));
@@ -1612,7 +1612,7 @@ describe("a gift an admin takes off the island", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("taken"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker(seen, target));
         agent.useGiftChecks(TRUSTING);
@@ -1689,7 +1689,7 @@ describe("a gift an admin takes off the island", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("turned-away"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useJudge(judging(KEEPS));
         agent.useGiftChecks({
           picture: trustWords,
@@ -1725,7 +1725,7 @@ describe("a gift an admin takes off the island", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("taken-early"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker(seen, target));
         agent.useGiftChecks(TRUSTING);
@@ -1778,7 +1778,7 @@ describe("a gift that is removed while Pikku is looking at it", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("taken-midway"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         agent.useMind(seeker(seen, target));
         agent.useGiftChecks(TRUSTING);
@@ -1834,7 +1834,7 @@ describe("a gift that cannot be looked at", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("unlucky"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const target: Target = { place: LETTERBOX_PLACE };
         const seen: Observation[] = [];
         agent.useMind(seeker(seen, target));

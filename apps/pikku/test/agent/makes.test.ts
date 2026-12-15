@@ -108,7 +108,7 @@ const setToWork = async (
   seen: Observation[],
   maker: Maker | null
 ): Promise<number> => {
-  await agent.onStart();
+  await agent.lifecycle.start();
   agent.useMind(kiteMaker(seen));
   agent.useGiftChecks(TRUSTING);
 

@@ -70,7 +70,7 @@ describe("the watch kept over Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("failing"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
         agent.useTeller(teller);
         agent.useMind(broken);
@@ -120,7 +120,7 @@ describe("the watch kept over Pikku", () => {
     const seen = await runInDurableObject(
       env.CreatureAgent.getByName("looked-at-twice"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
         agent.useTeller(teller);
         const real = Date.now();
@@ -150,7 +150,7 @@ describe("the watch kept over Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("stalled"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
         agent.useTeller(teller);
         const real = Date.now();
@@ -188,7 +188,7 @@ describe("the watch kept over Pikku", () => {
     const seen = await runInDurableObject(
       env.CreatureAgent.getByName("spent"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useTeller(teller);
         const real = Date.now();
         // A turn that cost more than a whole day is allowed.
@@ -217,7 +217,7 @@ describe("the watch kept over Pikku", () => {
     const answers = await runInDurableObject(
       env.CreatureAgent.getByName("tried"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const off = await agent.testAlert();
         agent.useTeller(teller);
         const taken = await agent.testAlert();
@@ -246,7 +246,7 @@ describe("the Worker's cron", () => {
     await runInDurableObject(
       env.CreatureAgent.getByName(CREATURE_NAME),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useTeller(teller);
         const real = Date.now();
         // A turn that cost more than a whole day is allowed.

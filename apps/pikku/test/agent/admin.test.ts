@@ -71,7 +71,7 @@ describe("a paused Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("paused"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(idler(seen));
         agent.useMaker(noting(begun));
         const morning = nextDayAt(Date.now());
@@ -148,7 +148,7 @@ describe("a paused Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("paused-and-spent"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(idler(seen));
         const morning = nextDayAt(Date.now());
         agent.pause();
@@ -192,7 +192,7 @@ describe("a paused Pikku", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("paused-overnight"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(idler([]));
         const morning = nextDayAt(Date.now());
         agent.pause();
@@ -219,7 +219,7 @@ describe("something an admin makes happen", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("eventful"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(idler(seen));
 
         const answer = await agent.placeEvent(
@@ -284,7 +284,7 @@ describe("the turn log", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("tidy"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         const { sql } = state.storage;
 
         const turn = (heartbeat: number, realAt: number, ok: number) => {
@@ -360,7 +360,7 @@ describe("the admin page", () => {
     await runInDurableObject(
       env.CreatureAgent.getByName(CREATURE_NAME),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(idler([]));
         await agent.beatAt(nextDayAt(Date.now()));
       }

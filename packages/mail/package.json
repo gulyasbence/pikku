@@ -12,7 +12,7 @@
     "test": "bun test --coverage"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "bun-types": "^1.4.5",
     "typescript": "^7.0.2"
   }

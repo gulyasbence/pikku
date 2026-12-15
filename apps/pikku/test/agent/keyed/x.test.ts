@@ -20,7 +20,7 @@ describe("a Pikku with no app at X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("no-app-no-sign-in"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useX(x.ask);
         const begun = await agent.connectX(ORIGIN);
         const finished = await agent.finishX("a-ticket", "a-code");
@@ -44,7 +44,7 @@ describe("a Pikku with no app at X", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("no-app-no-post"),
       async (agent: CreatureAgent, state) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMind(played.mind);
         agent.useX(x.ask);
         const real = Date.now();

@@ -25,7 +25,7 @@ describe("a Pikku whose key for the post is no key", () => {
     const result = await runInDurableObject(
       env.CreatureAgent.getByName("mail-no-key"),
       async (agent: CreatureAgent) => {
-        await agent.onStart();
+        await agent.lifecycle.start();
         agent.useMail(office.ask);
         const asked = agent.checkMail();
         await agent.whenMail();

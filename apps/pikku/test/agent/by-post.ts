@@ -75,7 +75,7 @@ export const wakeByPost = async (
   played: Played,
   judge: Judge | null = judging()
 ): Promise<number> => {
-  await agent.onStart();
+  await agent.lifecycle.start();
   agent.useMind(played.mind);
 
   if (judge !== null) {
