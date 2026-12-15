@@ -4,6 +4,7 @@ import {
   countMade,
   describeMade,
   describeSpot,
+  describeStay,
 } from "../../src/client/gallery/words.ts";
 import type { MadeThing } from "../../src/world/pages.ts";
 
@@ -33,6 +34,16 @@ describe("the words beside something Pikku made", () => {
     expect(describeSpot(KITE)).toBe("Put away for now.");
     expect(describeSpot({ ...KITE, spot: "discarded" })).toBe(
       "Pikku let this one go."
+    );
+  });
+
+  it("shows a stay only when its start is known", () => {
+    expect(describeStay(KITE)).toBe("Made on day 3");
+    expect(describeStay({ ...KITE, since: 4, daysHere: 0 })).toContain(
+      "Here since today"
+    );
+    expect(describeStay({ ...KITE, since: 4, daysHere: 1 })).toContain(
+      "Here since day 4 (1 day)"
     );
   });
 

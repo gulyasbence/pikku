@@ -1,14 +1,21 @@
 import { Vector3 } from "three";
 
+import type { Cloth, Home } from "../../world/home.ts";
+import { wear } from "../../world/home.ts";
 import { hashUnit } from "../../world/random.ts";
+import type { Ground } from "./ground.ts";
 import { hung } from "./growth.ts";
-import { METRES_PER_UNIT } from "./island.ts";
+import { METRES_PER_UNIT, toGround } from "./island.ts";
 import { add, beam, blob, box, createForm, placedAt, triangle } from "./kit.ts";
 import type { Form, Vec } from "./kit.ts";
 import { TARP } from "./layout.ts";
 import { mix } from "./maths.ts";
 import {
   BOAT_BLUE,
+  OLIVE,
+  TRACK,
+  CUSHION,
+  blend,
   CABBAGE,
   CANVAS,
   GOURD,
@@ -180,20 +187,127 @@ const MAT_STRIPES = 7;
 const MAT_STRIPE = 0.25;
 const MAT_DEPTH = 0.95;
 
-/** A woven mat on the ground, in stripes. Pikku sits on it. */
-const mat = (piece: Piece): void => {
+const DYE: Record<Cloth["colour"], Rgb> = {
+  blue: CUSHION,
+  gold: GOURD_PALE,
+  olive: OLIVE,
+  terracotta: TERRACOTTA,
+};
+
+export const woven = (cloth: Cloth, column: number, row: number): Rgb => {
+  const band = cloth.pattern === "checks" ? column + row : column;
+
+  return cloth.pattern !== "plain" && band % 2 !== 0
+    ? CANVAS
+    : DYE[cloth.colour];
+};
+
+/** The weave changes within the two darker borders. */
+const mat = (form: Form, home: Home): void => {
+  const rows = 5;
+
   for (let stripe = 0; stripe < MAT_STRIPES; stripe += 1) {
     const middle = (MAT_STRIPES - 1) / 2;
     const edge = stripe === 0 || stripe === MAT_STRIPES - 1;
-    const colour = stripe % 2 === 0 ? TERRACOTTA : CANVAS;
 
-    box(
-      piece.solid,
-      [MAT[0] + (stripe - middle) * MAT_STRIPE, 0, MAT[2]],
-      [MAT_STRIPE, 0.025, MAT_DEPTH],
-      edge ? TERRACOTTA_DARK : colour
-    );
+    for (let row = 0; row < rows; row += 1) {
+      const colour = edge
+        ? shade(DYE[home.mat.colour], 0.78)
+        : woven(home.mat, stripe, row);
+
+      const traffic = 1 - Math.abs(stripe - middle) / 4;
+      box(
+        form,
+        [
+          MAT[0] + (stripe - middle) * MAT_STRIPE,
+          0,
+          MAT[2] + ((row - 2) * MAT_DEPTH) / rows,
+        ],
+        [MAT_STRIPE, 0.025, MAT_DEPTH / rows],
+        blend(colour, CANVAS, 0.52 * wear(home) * traffic)
+      );
+    }
   }
+};
+
+/** Pleats at the front poles, drawn in at the ties. */
+const curtain = (form: Form, side: number, cloth: Cloth): void => {
+  const pleat = (column: number, row: number): Vec => {
+    const down = row / 8;
+    const gather = Math.abs(down - 0.625);
+    const width = 0.14 + 0.59 * gather;
+
+    return [
+      side * (HALF_WIDTH - 0.06 - (column * width) / 6),
+      FRONT_HIGH - 0.08 - down * 1.48 - 0.035 * (column % 2),
+      -HALF_DEPTH + 0.11 + (column % 2) * 0.075 + gather * 0.06,
+    ];
+  };
+
+  for (let col = 0; col < 6; col += 1) {
+    for (let row = 0; row < 8; row += 1) {
+      panel(
+        form,
+        [
+          pleat(col, row),
+          pleat(col + 1, row),
+          pleat(col + 1, row + 1),
+          pleat(col, row + 1),
+        ],
+        woven(cloth, Math.floor(col / 2), row)
+      );
+    }
+  }
+
+  box(
+    form,
+    [side * (HALF_WIDTH - 0.13), 0.94, -HALF_DEPTH + 0.14],
+    [0.21, 0.066, 0.14],
+    STRAW
+  );
+};
+
+export const campCloth = (ground: Ground, home: Home): Form => {
+  const form = createForm();
+  mat(form, home);
+
+  for (const side of [-1, 1]) {
+    curtain(form, side, home.curtains);
+  }
+
+  const { x, z } = toGround(TARP.at);
+  const placed = createForm();
+  add(placed, form, placedAt(x, ground.heightAt(x, z), z, turnOf(TARP)));
+
+  // A worn strip of earth at the foot of the mat, following the actual slope.
+  const worn = wear(home);
+
+  if (worn > 0) {
+    const track = createForm();
+
+    const verge = (i: number, side: number): Vec => {
+      const px =
+        x + 0.3 + side * worn * (0.33 + 0.11 * hashUnit(i, side)) - 0.08 * i;
+
+      const pz = z + 1.73 + i * 0.29;
+
+      return [px, ground.heightAt(px, pz) + 0.018, pz];
+    };
+
+    for (let i = 0; i < 8; i += 1) {
+      const a = verge(i, -1);
+      const b = verge(i + 1, -1);
+      const c = verge(i + 1, 1);
+      const d = verge(i, 1);
+      const dust = vary(shade(TRACK, 0.69), hashUnit(12, i), 0.045);
+      triangle(track, a, b, c, dust);
+      triangle(track, a, c, d, dust);
+    }
+
+    add(placed, track);
+  }
+
+  return placed;
 };
 
 /** A crate beside the bed, with a mug and two books on it. */
@@ -211,19 +325,35 @@ const bedside = (piece: Piece): void => {
   box(piece.solid, [1.3, top + 0.045, 0.8], [0.18, 0.04, 0.25], BOAT_BLUE, 0.2);
 };
 
-/** A trunk at the back, with blankets folded on its lid. */
+/** The lid is raised against the back of the box. */
+export const CHEST: Vec = [1.6, 0, -1.33];
+
 const trunk = (piece: Piece): void => {
-  const turn = -0.1;
-  box(piece.solid, [1.3, 0, 1.58], [0.86, 0.32, 0.46], TIMBER, turn);
-  box(
-    piece.solid,
-    [1.3, 0.32, 1.58],
-    [0.9, 0.08, 0.5],
-    { side: TIMBER_DARK, top: shade(TIMBER, 1.04) },
-    turn
-  );
-  box(piece.solid, [1.24, 0.4, 1.58], [0.5, 0.09, 0.36], TERRACOTTA, turn);
-  box(piece.solid, [1.24, 0.49, 1.58], [0.46, 0.07, 0.33], CANVAS, turn + 0.08);
+  const [x, , z] = CHEST;
+  const form = piece.solid;
+  box(form, [x, 0, z], [1.05, 0.3, 0.52], TIMBER);
+  box(form, [x, 0.3, z], [1.04, 0.025, 0.51], TIMBER_DARK);
+  box(form, [x, 0.31, z + 0.24], [1.06, 0.46, 0.065], TIMBER);
+
+  for (const side of [-1, 1]) {
+    box(form, [x + side * 0.49, 0.3, z], [0.08, 0.1, 0.52], TIMBER_PALE);
+    box(
+      form,
+      [x + side * 0.36, 0, z - 0.26],
+      [0.065, 0.37, 0.018],
+      TIMBER_DARK
+    );
+    box(
+      form,
+      [x + side * 0.36, 0.31, z + 0.2],
+      [0.065, 0.46, 0.018],
+      TIMBER_DARK
+    );
+  }
+
+  box(form, [x, 0.29, z - 0.23], [1.04, 0.08, 0.07], TIMBER_PALE);
+  box(form, [x, 0.23, z - 0.28], [0.12, 0.12, 0.03], GOURD_PALE);
+  box(form, [x, 0.75, z + 0.24], [1.07, 0.045, 0.08], TIMBER_PALE);
 };
 
 /** What a basket is turned from: [height, radius] up from its foot. */
@@ -257,7 +387,7 @@ const larder = (piece: Piece): void => {
   pot(piece.solid, [1.78, 0, -0.05], 0.2, TERRACOTTA);
 };
 
-/** A stump by the mat, with a plant in a pot on it. */
+/** A stump behind the bedside crate, with a plant in a pot on it. */
 const STUMP: readonly (readonly [number, number])[] = [
   [0, 1.08],
   [0.2, 1],
@@ -265,7 +395,7 @@ const STUMP: readonly (readonly [number, number])[] = [
 ];
 
 const stump = (piece: Piece): void => {
-  const at: Vec = [1.42, 0, -1.3];
+  const at: Vec = [1.3, 0, 1.57];
   pot(piece.solid, at, 0.24, TIMBER, STUMP);
   pot(piece.solid, [at[0], 0.24, at[2]], 0.11, TERRACOTTA);
   leafy(piece.solid, [at[0], 0.24 + 0.11, at[2]], 0.34, 77, LEAF);
@@ -284,7 +414,6 @@ const light = (piece: Piece): void => {
 export const pitchCamp = (site: Site): void => {
   const piece = createPiece();
   poles(piece);
-  mat(piece);
   bedside(piece);
   trunk(piece);
   larder(piece);

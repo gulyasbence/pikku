@@ -5,6 +5,7 @@ import { coveShare, heightAt, inlandOf } from "./ground.ts";
 import type { Ground } from "./ground.ts";
 import { METRES_PER_UNIT, toGround } from "./island.ts";
 import type { Outline, Vec } from "./kit.ts";
+import { TARP } from "./layout.ts";
 import { LONGEST, ledge, ledgeOutline } from "./props.ts";
 import { isInside, overlap } from "./shapes.ts";
 import type { Site } from "./site.ts";
@@ -111,7 +112,19 @@ const aboutPlaces = (): Paver[] => {
 };
 
 /** Every paving stone on the island: those on the tracks, then the places'. */
-export const PAVING: readonly Paver[] = [...alongTracks(), ...aboutPlaces()];
+export const PAVING: readonly Paver[] = [
+  ...alongTracks(),
+  ...aboutPlaces(),
+].filter(({ at, size }) => {
+  // Leave bare earth beneath the mat and on the short walk up to it.
+  const x = (at.x - TARP.at.x) * METRES_PER_UNIT;
+  const z = (at.y - TARP.at.y) * METRES_PER_UNIT;
+  const reach = size[0] * LONGEST;
+
+  return (
+    Math.abs(x - 0.18) > 1.02 + reach || z < 0.7 - reach || z > 4.05 + reach
+  );
+});
 
 /** Lays the paving on the ground. */
 export const pave = (site: Site): void => {

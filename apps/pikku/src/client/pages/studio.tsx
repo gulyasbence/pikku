@@ -11,7 +11,7 @@ import {
 } from "../../world/clock.ts";
 import { placeOf } from "../../world/describe.ts";
 import { LETTERBOX_PLACE } from "../../world/gifts.ts";
-import { SPOTS } from "../../world/home.ts";
+import { SPOTS, MOUNTS, FIRST_HOME } from "../../world/home.ts";
 import type { LandmarkId } from "../../world/landmarks.ts";
 import {
   LANDMARKS,
@@ -331,10 +331,25 @@ export const Studio = () => {
         },
       },
       events: [],
+      home: setting.display
+        ? {
+            bed: { colour: "gold", pattern: "stripes" },
+            mat: { colour: "blue", pattern: "checks" },
+            curtains: { colour: "terracotta", pattern: "stripes" },
+            rests: 100,
+          }
+        : FIRST_HOME,
+      chest: setting.display
+        ? [
+            { id: -5, width: 400, height: 400 },
+            { id: -6, width: 400, height: 400 },
+          ]
+        : [],
       display: setting.display
         ? SPOTS.map((spot, index) => ({
             spot,
             id: -1 - index,
+            mount: MOUNTS[index],
             title: "Studio print",
             shows: "A stamp from the notebook.",
             width: 400,

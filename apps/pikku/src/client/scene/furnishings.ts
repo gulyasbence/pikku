@@ -1,7 +1,17 @@
+import { wear } from "../../world/home.ts";
+import type { Home } from "../../world/home.ts";
 import { hashUnit } from "../../world/random.ts";
-import { BED_AT, BED_MIDDLE, BED_RADIUS, BED_RINGS, BED_SEAM } from "./bed.ts";
+import {
+  BED_AT,
+  BED_MIDDLE,
+  BED_RADIUS,
+  BED_RINGS,
+  BED_SEAM,
+  dent,
+} from "./bed.ts";
 import type { BedRing } from "./bed.ts";
-import { pitchCamp } from "./camp.ts";
+import { pitchCamp, campCloth, woven } from "./camp.ts";
+import type { Ground } from "./ground.ts";
 import { POOL_LEVEL } from "./ground.ts";
 import { hung } from "./growth.ts";
 import { POOL, toGround } from "./island.ts";
@@ -21,9 +31,7 @@ import { FLAG_AT } from "./layout.ts";
 import { TAU } from "./maths.ts";
 import {
   CANVAS,
-  CUSHION,
-  CUSHION_PIPING,
-  CUSHION_SIDE,
+  blend,
   CUSHION_UNDER,
   TERRACOTTA,
   TIMBER,
@@ -91,14 +99,14 @@ const bedRing = (
 };
 
 /** The band round the cushion's side: its underside, its cloth, its piping. */
-const bedSide = (ring: number, side: number): Rgb => {
+const bedSide = (home: Home, ring: number, side: number): Rgb => {
   if (ring === 0) {
     return CUSHION_UNDER;
   }
 
   return ring === BED_SEAM - 1
-    ? CUSHION_PIPING
-    : vary(CUSHION_SIDE, hashUnit(ring + 7, side), 0.03);
+    ? blend(woven(home.bed, 0, 0), CANVAS, 0.5)
+    : vary(shade(woven(home.bed, 0, 0), 0.86), hashUnit(ring + 7, side), 0.03);
 };
 
 /** How much darker the cloth is down in the dip round the button. */
@@ -108,8 +116,12 @@ const DIP_SHADE = 0.87;
 const DIP_FROM = 3;
 const DIP_TO = 5;
 
-const bedTop = (ring: number, side: number): Rgb => {
-  const cloth = vary(CUSHION, hashUnit(ring + 50, side), 0.04);
+const bedTop = (home: Home, ring: number, side: number): Rgb => {
+  const cloth = vary(
+    woven(home.bed, side, ring),
+    hashUnit(ring + 50, side),
+    0.04
+  );
 
   return ring >= DIP_FROM && ring < DIP_TO ? shade(cloth, DIP_SHADE) : cloth;
 };
@@ -117,41 +129,48 @@ const bedTop = (ring: number, side: number): Rgb => {
 /** Where on the cushion's side its label is sewn, going round from the east. */
 const LABEL_ROUND = (TAU * 2.5) / BED_SIDES;
 
-const buildBed = (site: Site): void => {
-  const at = onGround(site, BED_AT);
+export const homeForm = (ground: Ground, home: Home) => {
+  const solid = campCloth(ground, home);
+  const { x, z } = toGround(BED_AT);
+  const at: Vec = [x, ground.heightAt(x, z), z];
+  const worn = wear(home);
 
   const side = createForm();
   loft(
     side,
     BED_RINGS.slice(0, BED_SEAM + 1).map((ring) => bedRing(at, ring, null)),
-    { side: bedSide }
+    { side: (band, column) => bedSide(home, band, column) }
   );
-  add(site.solid, facingOut(side));
+  add(solid, facingOut(side));
 
   // The top is stretched from the seam, which is straight, in to the button.
   const rings = BED_RINGS.slice(BED_SEAM).map((ring, index) =>
-    bedRing(at, ring, index === 0 ? null : index)
+    bedRing(
+      at,
+      [ring[0], ring[1] - dent(ring[0], worn)],
+      index === 0 ? null : index
+    )
   );
 
   const top = createForm();
-  loft(top, rings, { side: bedTop });
-  const middle: Vec = [at[0], at[1] + BED_MIDDLE, at[2]];
+  loft(top, rings, { side: (band, column) => bedTop(home, band, column) });
+  const middle: Vec = [at[0], at[1] + BED_MIDDLE - dent(0, worn), at[2]];
   const button = rings.at(-1) ?? [];
 
   for (const [index, point] of button.entries()) {
     const next = button[(index + 1) % button.length];
 
     if (next) {
-      triangle(top, middle, point, next, bedTop(rings.length, index));
+      triangle(top, middle, point, next, bedTop(home, rings.length, index));
     }
   }
 
-  add(site.solid, facingUp(top));
+  add(solid, facingUp(top));
 
   // A small cloth label, sewn into the side.
   const out = BED_RADIUS * Math.cos(Math.PI / BED_SIDES) + 0.002;
   box(
-    site.solid,
+    solid,
     [
       at[0] + Math.cos(LABEL_ROUND) * out,
       at[1] + 0.075,
@@ -161,6 +180,8 @@ const buildBed = (site: Site): void => {
     CANVAS,
     Math.PI / 2 - LABEL_ROUND
   );
+
+  return solid;
 };
 
 /** How many stones ring the pool, and which way round is left open. */
@@ -302,7 +323,6 @@ const strewCove = (site: Site): void => {
 
 /** Furnishes each place. */
 export const furnish = (site: Site): void => {
-  buildBed(site);
   pitchCamp(site);
   ringPool(site);
   raiseFlag(site);

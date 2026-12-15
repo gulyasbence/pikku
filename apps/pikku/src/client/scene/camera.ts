@@ -248,15 +248,15 @@ export interface Rig {
   ) => Framing;
 }
 
-export const createRig = (): Rig => {
+export const createRig = (initial = USUAL): Rig => {
   let swung = 0;
   let tipped = 0;
-  let wanted = USUAL;
+  let wanted = initial;
   let idle = HOLD_SECONDS;
   let held = false;
 
   let side: number | null = null;
-  let distance = USUAL;
+  let distance = initial;
   let focus: [number, number, number] | null = null;
 
   // The shortest way round to the south as it last was, and how far the

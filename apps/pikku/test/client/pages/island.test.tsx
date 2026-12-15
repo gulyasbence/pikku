@@ -470,6 +470,47 @@ describe("a page of the almanac", () => {
     expect(scene().covered).toBe(0);
   });
 
+  it("visits both rooms, opens the exact print and returns to the live creature", async () => {
+    serve(() =>
+      Response.json({
+        total: 1,
+        things: [
+          {
+            id: 7,
+            title: "Leaf Kite",
+            spot: "mat",
+            day: 12,
+            since: 16,
+            daysHere: 83,
+            mount: "string",
+            shows: "A kite.",
+            what: "a kite",
+            width: 900,
+            height: 600,
+          },
+        ],
+      })
+    );
+    await visit(world, "gallery");
+    await press(find("button", "View the Shed"));
+    expect(scene().room).toBe("shed");
+    expect(scene().state).toBe(world);
+    act(() => {
+      scene().onPiece?.(7);
+    });
+    await settle();
+    expect(wordsOf(find("li[aria-current] h3"))).toBe("Leaf Kite");
+    expect(find("li[aria-current] img").getAttribute("loading")).toBe("eager");
+    expect(wordsOf(find("li[aria-current]"))).toContain(
+      "Here since day 16 (83 days)"
+    );
+    await press(find("button", "View the Hollow"));
+    expect(scene().room).toBe("hollow");
+    await press(find("button", "The Hollow · Back to Pikku"));
+    expect(scene().room).toBeNull();
+    expect(scene().state).toBe(world);
+  });
+
   it("covers the island on a narrow screen, so the picture stays where it is", async () => {
     narrow();
     await visit(world, "gallery");

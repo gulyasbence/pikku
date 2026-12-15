@@ -5,6 +5,7 @@ import { advanceCreature } from "../../world/creature.ts";
 import { placeOf } from "../../world/describe.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
 import { waitingIn } from "../../world/gifts.ts";
+import type { Room } from "../../world/home.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
 import { Boundary } from "../hud/boundary.tsx";
@@ -14,7 +15,7 @@ import { Menu } from "../hud/menu.tsx";
 import { Panel } from "../hud/panel.tsx";
 import { SoundSwitch } from "../hud/sound-switch.tsx";
 import { Asleep, Doing, Time } from "../hud/status.tsx";
-import { PAPER, TIPPED } from "../hud/surface.ts";
+import { PAPER, TIPPED, PRESSED, FOCUS } from "../hud/surface.ts";
 import { Overhead } from "../hud/thought.tsx";
 import { PANEL_COVERS, useBeside } from "../hud/use-beside.ts";
 import { usePanel } from "../hud/use-panel.ts";
@@ -61,15 +62,22 @@ const STAMPS: Readonly<Partial<Record<PanelId, string>>> = {
   brain: portrait,
 };
 
-const CONTENTS: Readonly<Record<PanelId, () => React.JSX.Element>> = {
-  brain: Brain,
-  diary: Diary,
-  gallery: Gallery,
-  gifts: Gifts,
-  memories: Memories,
+const CONTENTS: Readonly<
+  Record<Exclude<PanelId, "gallery">, React.JSX.Element>
+> = {
+  brain: <Brain />,
+  diary: <Diary />,
+  gifts: <Gifts />,
+  memories: <Memories />,
 };
 
+const pageFor = (panel: PanelId | null) =>
+  panel === null || panel === "gallery" ? null : CONTENTS[panel];
+
 interface WorldProps {
+  room: Room | null;
+  onPiece: (id: number) => void;
+  onReturn: () => void;
   state: ViewerState;
   connected: boolean;
   getNow: () => number;
@@ -100,6 +108,9 @@ const World = ({
   bare,
   onDiary,
   onMet,
+  room,
+  onPiece,
+  onReturn,
 }: WorldProps) => {
   const now = useNow(getNow, REFRESH_MS);
   const { creature } = advanceCreature(state.creature, now, state.seed);
@@ -122,11 +133,13 @@ const World = ({
       <div className="fixed inset-0">
         <Suspense fallback={<div className="size-full bg-sky-200" />}>
           <IslandScene
-            activePlace={placeOf(creature.activity).id}
+            activePlace={room ?? placeOf(creature.activity).id}
+            room={room}
+            onPiece={onPiece}
             covered={covered}
             getNow={getNow}
             overhead={
-              thought === null && said === null ? null : (
+              room || (thought === null && said === null) ? null : (
                 <Overhead said={said} thought={thought} />
               )
             }
@@ -147,7 +160,24 @@ const World = ({
           <SoundSwitch />
         </div>
       )}
-      {bare ? null : (
+      {room ? (
+        <div
+          className="activity pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(13))] z-10 flex justify-center xl:top-(--edge-top)"
+          data-beside={covered > 0 ? "" : undefined}
+        >
+          <button
+            type="button"
+            className={`${NOTICE} ${PRESSED} ${FOCUS} pointer-events-auto`}
+            onClick={onReturn}
+          >
+            <span className="text-forest font-bold">
+              {room === "hollow" ? "The Hollow" : "The Shed"}
+            </span>
+            <span aria-hidden="true"> · </span>Back to Pikku
+          </button>
+        </div>
+      ) : null}
+      {bare || room ? null : (
         <div
           className="activity pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(13))] z-10 flex flex-col items-center gap-2 px-16 *:pointer-events-auto sm:px-4 xl:top-(--edge-top) xl:px-116"
           data-beside={covered > 0 ? "" : undefined}
@@ -202,10 +232,13 @@ interface IslandProps {
 export const Island = ({ opened }: IslandProps) => {
   const { connected, getNow, state } = usePikku();
   const [panel, show] = usePanel(opened);
+  const [room, setRoom] = useState<Room | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
 
   // Opening a panel and shutting one each make their own little pop.
   const open = useCallback(
     (next: PanelId | null): void => {
+      setSelected(null);
       pop(next !== null);
       show(next);
     },
@@ -224,8 +257,10 @@ export const Island = ({ opened }: IslandProps) => {
   // The note for a first visit lies where the switch goes, so the switch
   // waits for it to be put away. A narrow screen has no note: there it
   // covered Pikku, whom the visitor had come to see.
-  const noted = unmet && beside && panel === null && !bare;
-  const Contents = panel === null ? null : CONTENTS[panel];
+  const noted = unmet && beside && panel === null && !bare && room === null;
+
+  const contents = pageFor(panel);
+
   useTitle(panel === null ? null : TITLES[panel]);
 
   return (
@@ -237,6 +272,15 @@ export const Island = ({ opened }: IslandProps) => {
         </div>
       ) : (
         <World
+          room={room}
+          onReturn={() => setRoom(null)}
+          onPiece={(id) => {
+            if (panel !== "gallery") {
+              open("gallery");
+            }
+
+            setSelected(id);
+          }}
           bare={bare}
           connected={connected}
           covered={panel !== null && beside ? PANEL_COVERS : 0}
@@ -289,7 +333,7 @@ export const Island = ({ opened }: IslandProps) => {
           />
         </div>
       )}
-      {panel === null || Contents === null ? null : (
+      {panel === null ? null : (
         <Panel
           onClose={() => {
             open(null);
@@ -299,7 +343,15 @@ export const Island = ({ opened }: IslandProps) => {
         >
           {/* A new one for each page, so that one page's trouble is not the next's. */}
           <Boundary key={panel}>
-            <Contents />
+            {contents ?? (
+              <Gallery
+                selected={selected}
+                onVisit={(place) => {
+                  setRoom(place);
+                  open(null);
+                }}
+              />
+            )}
           </Boundary>
         </Panel>
       )}

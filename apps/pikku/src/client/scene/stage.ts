@@ -13,14 +13,18 @@ import {
   PerspectiveCamera,
   PointLight,
   Scene,
+  Raycaster,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import type { BufferGeometry } from "three";
 
 import type { GiftOnMap } from "../../world/gifts.ts";
-import type { Displayed } from "../../world/home.ts";
+import { FIRST_HOME, wear } from "../../world/home.ts";
+import type { Displayed, Room } from "../../world/home.ts";
 import type { Point } from "../../world/map.ts";
+import type { ViewerState } from "../../world/viewer.ts";
 import type { Weather } from "../../world/weather.ts";
 import type { Year } from "../../world/year.ts";
 import { createAnimals } from "./animals.ts";
@@ -34,7 +38,7 @@ import { grassMaterial, growGrass } from "./grass.ts";
 import { TIDE_REACH, createGround } from "./ground.ts";
 import type { Ear } from "./hearing.ts";
 import { METRES_PER_UNIT, toGround, toMap } from "./island.ts";
-import { hauntWatchedFrom } from "./layout.ts";
+import { hauntWatchedFrom, TARP, SHED } from "./layout.ts";
 import { createLife } from "./life.ts";
 import { heatAt, lightAt, shaftsAt } from "./light.ts";
 import type { Light, MoonFace } from "./light.ts";
@@ -72,6 +76,9 @@ export interface View {
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
   display: readonly Displayed[] | undefined;
+  home: ViewerState["home"];
+  chest: ViewerState["chest"];
+  room: Room | null;
   /** How many letters from other creatures are waiting at the Post Office. */
   letters: number;
   /** How high the tide is, from -1 at the lowest there is to 1 at the highest. */
@@ -130,6 +137,7 @@ export interface Stage {
   render: (view: View, seconds: number, elapsed: number) => void;
   /** The camera, for a visitor to move. */
   rig: Rig;
+  pieceAt: (x: number, y: number) => number | null;
   /** Where a point on the map showed in the last frame drawn. */
   see: (point: Point, lift?: number) => Seen;
   /** Where the air just over Pikku's head showed in the last frame drawn. */
@@ -235,7 +243,8 @@ export const createStage = (
   scene.fog = haze;
 
   const camera = new PerspectiveCamera(fieldFor(1), 1, 0.3, 6000);
-  const rig = createRig();
+  let rig = createRig();
+  let visiting: Room | null = null;
 
   const ground = createGround();
   const clouds = createClouds();
@@ -460,7 +469,8 @@ export const createStage = (
 
   const placePikku = (view: View, seconds: number, elapsed: number): void => {
     const spot = toGround(view.pikku.at);
-    const y = ground.standingAt(spot.x, spot.z);
+    const worn = wear(view.home ?? FIRST_HOME);
+    const y = ground.standingAt(spot.x, spot.z, worn);
     // The scene turns the other way round the upright from the map.
     const wanted = -view.pikku.heading;
     heading =
@@ -470,12 +480,14 @@ export const createStage = (
 
     const ahead = ground.standingAt(
       spot.x + Math.cos(heading) * SLOPE_REACH,
-      spot.z - Math.sin(heading) * SLOPE_REACH
+      spot.z - Math.sin(heading) * SLOPE_REACH,
+      worn
     );
 
     const behind = ground.standingAt(
       spot.x - Math.cos(heading) * SLOPE_REACH,
-      spot.z + Math.sin(heading) * SLOPE_REACH
+      spot.z + Math.sin(heading) * SLOPE_REACH,
+      worn
     );
 
     pikku.group.position.set(spot.x, y, spot.z);
@@ -494,21 +506,51 @@ export const createStage = (
   const frame = (view: View, elapsed: number): void => {
     const at = pikku.group.position;
 
+    // Frame the front edge of the roof, with a little room either side
+    // even on a phone. Start a fresh rig so a visit never moves Pikku.
+    const roof = view.room === "hollow" ? TARP : SHED;
+
+    if (visiting !== view.room) {
+      visiting = view.room;
+
+      if (visiting) {
+        const span = roof.width * METRES_PER_UNIT + 0.55;
+
+        const across =
+          2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+
+        const distance = (roof.depth * METRES_PER_UNIT) / 2 + span / across;
+        rig = createRig(clamp(distance, span * 1.4, 18));
+        rig.hold();
+      } else {
+        rig = createRig();
+      }
+    }
+
+    const centre = toGround(roof.at);
+
     const framing = rig.frame(
-      {
-        ahead: watchedAhead(view.pikku, view.tide),
-        heading: view.pikku.heading,
-        picture: viewport,
-        side: sideAt(
-          view.pikku.at,
-          view.pikku.heading,
-          view.pikku.stance === "walking"
-        ),
-        kept: view.calm,
-        x: at.x,
-        y: at.y,
-        z: at.z,
-      },
+      view.room
+        ? {
+            x: centre.x,
+            y: ground.heightAt(centre.x, centre.z) + 0.19,
+            z: centre.z,
+            side: Math.atan2(roof.front.y, roof.front.x),
+          }
+        : {
+            ahead: watchedAhead(view.pikku, view.tide),
+            heading: view.pikku.heading,
+            picture: viewport,
+            side: sideAt(
+              view.pikku.at,
+              view.pikku.heading,
+              view.pikku.stance === "walking"
+            ),
+            kept: view.calm,
+            x: at.x,
+            y: at.y,
+            z: at.z,
+          },
       elapsed,
       ground.heightAt,
       view.tide * TIDE_REACH
@@ -712,7 +754,25 @@ export const createStage = (
     resize: () => {
       sizing.changed(clock());
     },
-    rig,
+    get rig() {
+      return rig;
+    },
+    pieceAt: (x, y) => {
+      const ray = new Raycaster();
+      ray.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), camera);
+      const hit = life.hit(ray);
+
+      if (!hit) {
+        return null;
+      }
+
+      ray.far = hit.distance;
+
+      return ray.intersectObjects([terrain, things, growth, pikku.group])
+        .length === 0
+        ? hit.id
+        : null;
+    },
     sharpen: (sharpness) => {
       if (sharpness !== sharpest) {
         sharpest = sharpness;

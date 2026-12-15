@@ -17,7 +17,9 @@ import type { Material } from "three";
 import type { GiftOnMap } from "../../world/gifts.ts";
 import { waitingIn } from "../../world/gifts.ts";
 import type { Displayed } from "../../world/home.ts";
-import { createDisplay } from "./display.ts";
+import { FIRST_HOME } from "../../world/home.ts";
+import type { ViewerState } from "../../world/viewer.ts";
+import { createDisplay, createHollow } from "./display.ts";
 import { buildFerry } from "./ferry.ts";
 import type { Ferry } from "./ferry.ts";
 import type { Ground } from "./ground.ts";
@@ -45,6 +47,8 @@ export interface Living {
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
   display: readonly Displayed[];
+  home: ViewerState["home"];
+  chest: ViewerState["chest"];
   /** How many letters from other creatures are waiting at the Post Office. */
   letters: number;
   /** How high the sea stands above its middle height, in metres. */
@@ -52,6 +56,7 @@ export interface Living {
 }
 
 export interface Life {
+  hit: ReturnType<typeof createDisplay>["hit"];
   group: Group;
   dispose: () => void;
   /** Moves everything on. */
@@ -348,7 +353,7 @@ export const createLife = (ground: Ground, matte: Material): Life => {
 
   const loader = new TextureLoader();
 
-  const display = createDisplay(ground, matte, (id) => {
+  const load = (id: number) => {
     // The studio has no maker. Let it borrow the notebook's stamps.
     if (import.meta.env.DEV && id < 0) {
       const stamp =
@@ -360,7 +365,10 @@ export const createLife = (ground: Ground, matte: Material): Life => {
     }
 
     return loader.load(`/api/gallery/${id}.png`);
-  });
+  };
+
+  const display = createDisplay(ground, matte, load);
+  const hollow = createHollow(ground, matte, load);
 
   group.add(
     ferry,
@@ -368,6 +376,7 @@ export const createLife = (ground: Ground, matte: Material): Life => {
     gifts,
     tag.sprite,
     display.group,
+    hollow.group,
     ...floating,
     ...ripples
   );
@@ -473,14 +482,30 @@ export const createLife = (ground: Ground, matte: Material): Life => {
     }
   };
 
+  // A new snapshot can change the furnishings. Between snapshots the same
+  // cloth and pictures stay up, even while the camera is moving.
+  let lastHome: Living["home"] | null = null;
+  let lastChest: Living["chest"];
+
   // Stand everything where it starts.
   moveBoat(0, 0);
 
   return {
     group,
-    dispose: () => display.show([]),
+    hit: display.hit,
+    dispose: () => {
+      display.show([]);
+      hollow.dispose();
+    },
     update: (living, seconds) => {
       display.show(living.display);
+
+      if (lastHome !== living.home || lastChest !== living.chest) {
+        lastHome = living.home;
+        lastChest = living.chest;
+        hollow.show(lastHome ?? FIRST_HOME, lastChest);
+      }
+
       moveFerry(living.ferry, seconds, living.sea);
       moveBoat(seconds, living.sea);
       layGifts(living.gifts, living.letters);

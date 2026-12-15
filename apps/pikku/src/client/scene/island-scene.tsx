@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { hourOfDay } from "../../world/clock.ts";
 import { advanceCreature } from "../../world/creature.ts";
+import type { Room } from "../../world/home.ts";
 import { AT_SPOT } from "../../world/home.ts";
 import type { PlaceId } from "../../world/map.ts";
 import { PLACES, PLACE_IDS } from "../../world/map.ts";
@@ -65,6 +66,8 @@ const seaSkyAt = (
 });
 
 interface IslandSceneProps {
+  room?: Room | null;
+  onPiece?: (id: number) => void;
   state: ViewerState;
   getNow: () => number;
   /** The place Pikku is at or heading for, which is picked out by name. */
@@ -250,12 +253,18 @@ const apart = (fingers: ReadonlyMap<number, Held>): number => {
 const followDrags = (
   element: HTMLCanvasElement,
   held: Stage,
-  whole: boolean
+  whole: boolean,
+  select: (id: number) => void
 ): (() => void) => {
+  let tap: Held | null = null;
   const fingers = new Map<number, Held>();
 
   const down = (event: PointerEvent): void => {
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    tap =
+      fingers.size === 1 && event.button === 0
+        ? { x: event.clientX, y: event.clientY }
+        : null;
     element.setPointerCapture(event.pointerId);
   };
 
@@ -264,6 +273,10 @@ const followDrags = (
 
     if (!last) {
       return;
+    }
+
+    if (tap && Math.hypot(tap.x - event.clientX, tap.y - event.clientY) > 5) {
+      tap = null;
     }
 
     const before = apart(fingers);
@@ -286,7 +299,20 @@ const followDrags = (
   };
 
   const up = (event: PointerEvent): void => {
-    fingers.delete(event.pointerId);
+    if (fingers.delete(event.pointerId) && tap && event.type === "pointerup") {
+      const bounds = element.getBoundingClientRect();
+
+      const id = held.pieceAt(
+        (event.clientX - bounds.left) / bounds.width,
+        (event.clientY - bounds.top) / bounds.height
+      );
+
+      if (id !== null) {
+        select(id);
+      }
+    }
+
+    tap = null;
   };
 
   // A pinch on a trackpad arrives as a wheel with the control key held. A
@@ -341,6 +367,8 @@ export const IslandScene = ({
   whole = false,
   overhead,
   covered = 0,
+  room: visit = null,
+  onPiece,
 }: IslandSceneProps) => {
   const [tier, setTier] = useState<Tier>(() => asked ?? startingTier());
   // What is in flower and in fruit is built into the scenery, so the stage
@@ -353,6 +381,12 @@ export const IslandScene = ({
   const names = useRef<HTMLUListElement>(null);
   const over = useRef<HTMLDivElement>(null);
   const latest = useRef(state);
+  const visiting = useRef(visit);
+  const select = useRef(onPiece);
+  useEffect(() => {
+    visiting.current = visit;
+    select.current = onPiece;
+  }, [visit, onPiece]);
   const holding = useRef(held);
   const room = useRef(covered);
   const stage = useRef<Stage | null>(null);
@@ -412,7 +446,10 @@ export const IslandScene = ({
     document.addEventListener("visibilitychange", timeAgain);
     resizes.observe(element);
     built.resize();
-    const stopFollowing = followDrags(element, built, whole);
+
+    const stopFollowing = followDrags(element, built, whole, (id) =>
+      select.current?.(id)
+    );
 
     let frame = 0;
     let screen = screenSharpness();
@@ -475,6 +512,9 @@ export const IslandScene = ({
           ferry: ferryAt(current.activity, now),
           gifts: gifts ?? [],
           display: latest.current.display,
+          home: latest.current.home,
+          chest: latest.current.chest,
+          room: visiting.current,
           letters: letters ?? 0,
           ...seaSky,
           hour,
@@ -603,10 +643,20 @@ export const IslandScene = ({
           {overhead}
         </div>
       )}
-      <ul aria-label="Things Pikku has put out" className="sr-only">
+      <ul
+        aria-label="Things Pikku has put out"
+        className="focus-within:bg-paper sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-24"
+      >
         {state.display?.map(({ id, title, spot, shows }) => (
           <li key={id}>
-            {title} {AT_SPOT[spot].words}. {shows}
+            {onPiece ? (
+              <button type="button" onClick={() => onPiece(id)}>
+                {title}
+              </button>
+            ) : (
+              title
+            )}{" "}
+            {AT_SPOT[spot].words}. {shows}
           </li>
         ))}
       </ul>
