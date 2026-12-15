@@ -76,6 +76,11 @@ describe("how a made thing is shown", () => {
     expect(madeView(row, creature, [{ ...row, spot: "bench" }]).spot).toBe(
       "bench"
     );
+    expect(
+      madeView(row, { ...creature, at: AT + 6 * DAY_MS }, [
+        { ...row, spot: "bench", mount: "pin", since: 4 },
+      ])
+    ).toMatchObject({ spot: "bench", mount: "pin", since: 4, daysHere: 3 });
     expect(madeView({ ...row, discarded_at: AT }, creature).spot).toBe(
       "discarded"
     );

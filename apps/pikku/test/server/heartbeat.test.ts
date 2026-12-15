@@ -691,6 +691,22 @@ describe("checking Pikku's words", () => {
     expect(next.turn).toMatchObject({ accepted: false, ok: true });
   });
 
+  it("keeps a rejected box search out of the next turn and the diary", async () => {
+    const { world, loop } = fresh();
+
+    const { mind, results } = scripted(
+      [{ type: "rummage", query: "something unkind" }],
+      "Just because.",
+      unfit
+    );
+
+    const next = await beat(world, loop, mind, START);
+
+    expect(results[0]).toMatchObject({ ok: false });
+    expect(next.world.search).toBeNull();
+    expect(next.events).toHaveLength(0);
+  });
+
   it("never looks up words that fail it either", async () => {
     const start = fresh();
 

@@ -1,5 +1,5 @@
 import type { GiftFate, GiftKind } from "./gifts.ts";
-import type { Piece, Spot } from "./home.ts";
+import type { Mount, Piece, Spot } from "./home.ts";
 import type { PlaceId } from "./map.ts";
 import type { WorldEventKind } from "./world.ts";
 
@@ -195,6 +195,9 @@ export type GiftAnswer =
 export interface MadeThing extends Piece {
   /** Where the thing is now. Its picture stays in the gallery either way. */
   spot: Spot | "stored" | "discarded";
+  mount?: Mount;
+  since?: number;
+  daysHere?: number;
   /** What Pikku set out to make, in Pikku's own words. */
   what: string;
   /** The world time it was finished. */

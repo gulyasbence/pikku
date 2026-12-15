@@ -62,6 +62,8 @@ const STANDING: Readonly<Record<PlaceId, Surroundings>> = {
   },
   hollow: {
     bed: "the round bed under its tarp",
+    curtains: "curtains gathered at the sides of the tarp",
+    chest: "a wooden chest for things made at the workbench",
     mat: "a striped mat on the ground in front of the bed",
     crate: "a crate by the bed, with a mug and two books on it",
     lantern: "a lantern hung from the pole at the front of the tarp",

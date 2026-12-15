@@ -2,7 +2,13 @@ import type { Activity, ActivityKind } from "./activities.ts";
 import { animalsAt } from "./animals.ts";
 import { DAY_MS, describeSpan } from "./clock.ts";
 import type { DayPhase } from "./clock.ts";
-import { AT_SPOT } from "./home.ts";
+import {
+  AT_SPOT,
+  FIRST_HOME,
+  MOUNTED,
+  describeHomeCloth,
+  wear,
+} from "./home.ts";
 import type { Displayed } from "./home.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import type { Place } from "./map.ts";
@@ -139,7 +145,8 @@ export const describeDone = (activity: Activity): string | null =>
 export const describeSeen = (
   activity: Activity,
   seed: number,
-  display: readonly Displayed[] = []
+  display: readonly Displayed[] = [],
+  home = FIRST_HOME
 ): string | null => {
   if (activity.kind === "inspecting") {
     const seen = lookAround(activity, activity.startedAt, seed);
@@ -152,9 +159,19 @@ export const describeSeen = (
 
     return [
       seen,
+      ...(activity.placeId === "hollow" && activity.landmark === undefined
+        ? [
+            `Your ${describeHomeCloth(home)}.`,
+            ...(wear(home) >= 0.25
+              ? [
+                  "The bed has a hollow in it, the mat is fading and a track leads up to it.",
+                ]
+              : []),
+          ]
+        : []),
       ...here.map(
-        ({ title, spot, shows }) =>
-          `“${title}” is ${AT_SPOT[spot].words}. ${shows}`
+        ({ title, spot, shows, mount }) =>
+          `“${title}” is ${AT_SPOT[spot].words}. ${shows} It is ${MOUNTED[mount ?? "easel"]}.`
       ),
     ].join(" ");
   }

@@ -83,17 +83,23 @@ export const madeView = (
   row: MadeRow,
   creature: Creature,
   display: readonly Displayed[] = []
-): MadeThing => ({
-  spot:
-    row.discarded_at === null
-      ? (display.find(({ id }) => id === row.id)?.spot ?? "stored")
-      : "discarded",
-  at: row.told_at,
-  day: dayNumber(creature, row.told_at),
-  height: row.height,
-  id: row.id,
-  shows: row.shows,
-  title: row.title,
-  what: row.what,
-  width: row.width,
-});
+): MadeThing => {
+  const piece = display.find(({ id }) => id === row.id);
+
+  return {
+    spot: row.discarded_at === null ? (piece?.spot ?? "stored") : "discarded",
+    ...(piece && { mount: piece.mount ?? "easel" }),
+    ...(piece?.since !== undefined && {
+      since: piece.since,
+      daysHere: dayNumber(creature, creature.at) - piece.since,
+    }),
+    at: row.told_at,
+    day: dayNumber(creature, row.told_at),
+    height: row.height,
+    id: row.id,
+    shows: row.shows,
+    title: row.title,
+    what: row.what,
+    width: row.width,
+  };
+};

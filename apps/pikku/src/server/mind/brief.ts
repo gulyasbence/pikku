@@ -25,6 +25,11 @@ import { describeEnergy, describeMood } from "../../world/describe.ts";
 import {
   AT_SPOT,
   DESTINATIONS,
+  DYES,
+  FABRICS,
+  WEAVES,
+  MOUNTS,
+  describeHomeCloth,
   isDestination,
   spotsAt,
 } from "../../world/home.ts";
@@ -159,7 +164,9 @@ The things you can do:
 - watch: sit a while with the animals that live beside the place you are at, where any do. It takes ${describeSpan(WATCH_SECONDS * SECOND)} and is good for social. They go shy if you come back too soon.
 - browse: look one thing up on the old computer, which is only at ${BROWSE_PLACE}. Say what you want to know about in a few words: anything you have wondered about is worth looking up. It takes ${describeSpan(BROWSE_SECONDS * SECOND)} and is good for curiosity, and you are told what you found when you get up.
 ${x === null ? "" : WRITING_ON_X}${mail ? WRITING_A_LETTER : ""}- make: make one thing at the workbench, which is only at ${MAKE_PLACE}. Say what it is in a few words. It can be anything you can picture, out of the wood, string, shells, wire, cloth and paint lying about: a toy, a tool, a model of something you saw or read about, a picture, a present for someone. It takes ${describeSpan(MAKE_SECONDS * SECOND)} and is good for curiosity, and you are told how it came out once it is done. One thing is a whole day's making. Once it is made, the day's making is done and you are glad of it, as you are of a good meal. The bench is tomorrow's then, and an idea that comes to you in the meantime keeps: you can turn it over, look into it or sleep on it, and it is often the better for the wait. On plenty of days you make nothing at all: the workbench is for an idea you have been turning over and cannot leave alone, not for the first one that comes along. It need not be a new sort of thing each time: you can make another of a kind you have made before, or carry on with something you began, a part at a time.
-- arrange: in the Hollow or the Shed, choose something you made by its id and a spot here to set it out or move it to. Anything in its place goes safely back in your box. Choose store to put something away, then you can take it out at either place. Choose discard only to let go of something for good. Leave things as they are for as long as you like.
+- arrange: in the Hollow or the Shed, choose something you made by its id and a spot here to set it out or move it to. Anything in its place goes safely back in your box. Choose store to put something away, then you can take it out at either place. Choose discard only to let go of something for good. Choose an easel, hang it from string, pin it to timber or prop it against a crate. Leave things as they are for as long as you like.
+- decorate: in the Hollow, change the colour and pattern of the cloth on the bed, mat or curtains.
+- rummage: in the Hollow or the Shed, look through your box by number or for a word or phrase in the names and descriptions of things. Up to four matches will be in reach on your next turn.
 - say: say something out loud, in ${SAY_MAX_LENGTH} characters or fewer.
 - wait: stay where you are for 1 to ${WAIT_MAX_MINUTES} minutes, to rest, think or watch the world go by.
 
@@ -475,18 +482,34 @@ const namePiece = ({ id, title }: Piece): string => `#${id} “${title}”`;
 
 /** Things in the box are within reach at either place, but only what is
  * standing here is in sight. A look around tells more about each thing. */
-const describeHome = ({ nearby, stored, place }: Observation): string[] => {
+const describeHome = ({
+  nearby,
+  stored,
+  place,
+  home,
+  rummaged,
+}: Observation): string[] => {
+  const lines = home ? [`Cloth (decorate) — ${describeHomeCloth(home)}.`] : [];
+
+  if (rummaged) {
+    lines.push(
+      stored.length === 0
+        ? "Nothing in your box matched."
+        : "You found these in your box."
+    );
+  }
+
   if (nearby.length + stored.length === 0) {
-    return [];
+    return lines;
   }
 
   const spots = spotsAt(place).map((spot) => {
     const piece = nearby.find((item) => item.spot === spot);
 
-    return `${spot} (${AT_SPOT[spot].words}): ${piece ? namePiece(piece) : "empty"}`;
+    return `${spot} (${AT_SPOT[spot].words}): ${piece ? `${namePiece(piece)} (${piece.mount ?? "easel"})` : "empty"}`;
   });
 
-  const lines = [`Your things (arrange): ${spots.join("; ")}.`];
+  lines.push(`Your things (arrange): ${spots.join("; ")}.`);
 
   if (stored.length > 0) {
     lines.push(`In reach in your box: ${stored.map(namePiece).join(", ")}.`);
@@ -626,6 +649,8 @@ export const ACTION_NAMES = [
   "browse",
   "make",
   "arrange",
+  "decorate",
+  "rummage",
   "say",
   "wait",
 ] as const satisfies readonly Action["type"][];
@@ -704,6 +729,15 @@ export const answerSchemaFor = ({ mail, x }: Abilities): Schema => ({
         move("arrange", {
           id: { type: "integer" },
           to: { enum: [...DESTINATIONS], type: "string" },
+          mount: { enum: [...MOUNTS], type: "string" },
+        }),
+        move("decorate", {
+          part: { enum: [...FABRICS], type: "string" },
+          colour: { enum: [...DYES], type: "string" },
+          pattern: { enum: [...WEAVES], type: "string" },
+        }),
+        move("rummage", {
+          query: { type: "string" },
         }),
         move("say", { text: { type: "string" } }),
         move("wait", { minutes: { type: "integer" } }),
@@ -771,14 +805,56 @@ const parseWriting = (
   return null;
 };
 
-const parseArrangement = ({ id, to }: JsonObject): Parsed<Action> =>
-  isNumber(id) &&
-  Number.isSafeInteger(id) &&
-  id > 0 &&
-  isText(to) &&
-  isDestination(to)
-    ? { ok: true, value: { type: "arrange", id, to } }
-    : fail("Choose the number of a thing and where to put it.");
+const parseArrangement = ({ id, to, mount }: JsonObject): Parsed<Action> => {
+  const style = MOUNTS.find((value) => value === mount);
+
+  return isNumber(id) &&
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    isText(to) &&
+    isDestination(to) &&
+    (mount === undefined || style)
+    ? {
+        ok: true,
+        value: { type: "arrange", id, to, ...(style && { mount: style }) },
+      }
+    : fail("Choose the number of a thing and where and how to put it.");
+};
+
+const parseDecoration = (fields: JsonObject): Parsed<Action> => {
+  const part = FABRICS.find((value) => value === fields.part);
+  const colour = DYES.find((value) => value === fields.colour);
+  const pattern = WEAVES.find((value) => value === fields.pattern);
+
+  return part && colour && pattern
+    ? { ok: true, value: { type: "decorate", part, colour, pattern } }
+    : fail("Choose a cloth, a colour and a pattern.");
+};
+
+const parseHome = (name: string, fields: JsonObject): Parsed<Action> | null => {
+  switch (name) {
+    case "decorate": {
+      return parseDecoration(fields);
+    }
+
+    case "rummage": {
+      return hasWords(fields.query)
+        ? {
+            ok: true,
+            value: { type: "rummage", query: clip(fields.query.trim(), 60) },
+          }
+        : fail("Choose something to look for.");
+    }
+
+    case "arrange": {
+      return parseArrangement(fields);
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
 
 /**
  * Turns what the model asked for into an action the world understands. It
@@ -793,10 +869,10 @@ export const parseAction = (name: string, details: Json): Parsed<Action> => {
     return { ok: true, value: bare };
   }
 
-  const writing = parseWriting(name, fields);
+  const detailed = parseHome(name, fields) ?? parseWriting(name, fields);
 
-  if (writing !== null) {
-    return writing;
+  if (detailed !== null) {
+    return detailed;
   }
 
   switch (name) {
@@ -829,10 +905,6 @@ export const parseAction = (name: string, details: Json): Parsed<Action> => {
             value: { type: "make", what: clip(fields.what, WHAT_MAX_LENGTH) },
           }
         : fail("There was nothing to make.");
-    }
-
-    case "arrange": {
-      return parseArrangement(fields);
     }
 
     case "say": {

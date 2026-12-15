@@ -1,6 +1,7 @@
 import type { ActionResult } from "../../world/actions.ts";
 import { HOME } from "../../world/actions.ts";
 import { familiarWith } from "../../world/familiarity.ts";
+import { FIRST_HOME } from "../../world/home.ts";
 import { PLACE_IDS, PLACES } from "../../world/map.ts";
 import { NOTHING_FOUND } from "../../world/world.ts";
 import type { World, WorldEvent, WorldEventKind } from "../../world/world.ts";
@@ -537,7 +538,13 @@ export const loadWorld = (sql: SqlStorage): World | null => {
     return null;
   }
 
-  const world = { ...NOTHING_FOUND, ...stored, display: stored.display ?? [] };
+  const world = {
+    ...NOTHING_FOUND,
+    ...stored,
+    display: stored.display ?? [],
+    home: stored.home ?? FIRST_HOME,
+    search: stored.search ?? null,
+  };
 
   // Read the old diary once, including for a Pikku asleep through an update.
   if (world.familiar === undefined) {

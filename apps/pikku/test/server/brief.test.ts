@@ -72,6 +72,9 @@ describe("what the model is told", () => {
     );
     expect(text).toContain("mat (by the striped mat in the Hollow): empty");
     expect(text).toContain("In reach in your box: #2 “Leaf Kite”");
+    expect(
+      describeObservation({ ...seen, rummaged: true, stored: [kite] })
+    ).toContain("You found these in your box.");
     expect(text).not.toContain("Small Frog");
     expect(cueOf(seen)).toContain("Leaf Kite");
     expect(cueOf(seen)).not.toContain("Small Frog");
@@ -93,6 +96,49 @@ describe("what the model is told", () => {
     for (const to of ["garage", "__proto__", 5, null]) {
       expect(parseAction("arrange", { id: 1, to }).ok).toBeFalsy();
     }
+  });
+
+  it("checks each cloth and mount and reports an empty search", () => {
+    const cloth = {
+      part: "curtains",
+      colour: "gold",
+      pattern: "stripes",
+    } as const;
+
+    expect(parseAction("decorate", cloth)).toStrictEqual({
+      ok: true,
+      value: { type: "decorate", ...cloth },
+    });
+
+    for (const invalid of [
+      { part: "__proto__" },
+      { colour: "orange" },
+      { pattern: 3 },
+    ]) {
+      expect(parseAction("decorate", { ...cloth, ...invalid }).ok).toBeFalse();
+    }
+
+    expect(parseAction("rummage", { query: " " }).ok).toBeFalse();
+    expect(parseAction("rummage", { query: " leaf " })).toStrictEqual({
+      ok: true,
+      value: { type: "rummage", query: "leaf" },
+    });
+    expect(
+      parseAction("arrange", { id: 1, to: "mat", mount: "string" }).ok
+    ).toBeTrue();
+    expect(
+      parseAction("arrange", { id: 1, to: "mat", mount: "rope" }).ok
+    ).toBeFalse();
+
+    const seen = observe(
+      { ...createWorld(1, START), search: "leaf" },
+      START,
+      1,
+      []
+    );
+
+    expect(describeObservation(seen)).toContain("Nothing in your box matched.");
+    expect(describeObservation(seen)).toContain("bed: plain blue");
   });
 
   it("explains each thing Pikku can do", () => {
@@ -1223,7 +1269,9 @@ describe("the form an answer must take", () => {
       ["action"],
       ["action", "topic"],
       ["action", "what"],
-      ["action", "id", "to"],
+      ["action", "id", "to", "mount"],
+      ["action", "part", "colour", "pattern"],
+      ["action", "query"],
       ["action", "text"],
       ["action", "minutes"],
     ]);

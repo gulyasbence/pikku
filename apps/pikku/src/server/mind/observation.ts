@@ -22,8 +22,8 @@ import { SECOND, bedtimeAt, dayPhase, formatClock } from "../../world/clock.ts";
 import { dayNumber } from "../../world/creature.ts";
 import { addedNear, changedAt } from "../../world/familiarity.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
-import { AT_SPOT } from "../../world/home.ts";
-import type { Displayed, Piece } from "../../world/home.ts";
+import { AT_SPOT, spotsAt } from "../../world/home.ts";
+import type { Displayed, Home, Piece } from "../../world/home.ts";
 import type { LandmarkId, Walk } from "../../world/landmarks.ts";
 import {
   dryFor,
@@ -155,6 +155,8 @@ export interface Observation {
   made: string[];
   /** What Pikku has put out where it is, and what the box turns up. */
   nearby: Displayed[];
+  home: Home | null;
+  rummaged: boolean;
   stored: Piece[];
   /**
    * What the thing Pikku made today is called, if today's thing is made.
@@ -322,6 +324,8 @@ export const observe = (
     known: [],
     landmark: out ?? null,
     made: [],
+    home: !away && place === "hollow" ? world.home : null,
+    rummaged: world.search !== null && !away && spotsAt(place).length > 0,
     nearby: world.display.filter(
       ({ spot }) => !away && AT_SPOT[spot].place === place
     ),

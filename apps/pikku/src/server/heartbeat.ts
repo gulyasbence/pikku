@@ -277,6 +277,10 @@ const wordsOf = (action: Action): string | null => {
     return action.text;
   }
 
+  if (action.type === "rummage") {
+    return action.query;
+  }
+
   if (action.type === "make") {
     return action.what;
   }

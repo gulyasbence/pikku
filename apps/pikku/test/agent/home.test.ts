@@ -15,6 +15,7 @@ import { createLoop } from "../../src/server/heartbeat.ts";
 import type { Mind } from "../../src/server/mind/mind.ts";
 import { trustWords } from "../../src/server/mind/moderation.ts";
 import { MINUTE, nextDayAt } from "../../src/world/clock.ts";
+import { FIRST_HOME } from "../../src/world/home.ts";
 import type { Destination, Displayed } from "../../src/world/home.ts";
 import { createWorld } from "../../src/world/world.ts";
 
@@ -58,7 +59,9 @@ describe("a home of Pikku's own", () => {
         const { sql } = state.storage;
         migrate(sql, 23);
         saveWorld(sql, createWorld(1, AT));
-        sql.exec("UPDATE world SET state = json_remove(state, '$.display')");
+        sql.exec(
+          "UPDATE world SET state = json_remove(state, '$.display', '$.home', '$.search')"
+        );
         gallery(sql, 8);
         sql.exec("UPDATE makes SET told_at = NULL WHERE id = 6");
         sql.exec("UPDATE makes SET status = 'failed' WHERE id = 7");
@@ -73,6 +76,8 @@ describe("a home of Pikku's own", () => {
 
         return {
           empty: loadWorld(sql)?.display,
+          home: loadWorld(sql)?.home,
+          search: loadWorld(sql)?.search,
           today: today.map(({ id }) => id),
           tomorrow: tomorrow.map(({ id }) => id),
           gallery: madeThings(sql, 2, out).map(({ id }) => id),
@@ -83,10 +88,74 @@ describe("a home of Pikku's own", () => {
 
     expect(boxes).toStrictEqual({
       empty: [],
+      home: FIRST_HOME,
+      search: null,
       today: [5, 4, 3, 2],
       tomorrow: [5, 4, 3, 1],
       gallery: [5, 4, 2],
       after: [5, 4, 3, 1],
+    });
+  });
+
+  it("finds stored work by title, description or number and shows only the top two in the chest", async () => {
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("deep-box"),
+      async (agent: CreatureAgent, state) => {
+        const { sql } = state.storage;
+        migrate(sql);
+        saveClock(sql, { realAt: Date.now(), scale: 1, worldAt: AT });
+        saveWorld(sql, createWorld(1, AT));
+        saveLoop(sql, createLoop(AT));
+        await agent.onStart();
+        gallery(sql, 10);
+        sql.exec("UPDATE makes SET shows = 'A bright leaf' WHERE id < 4");
+        sql.exec("UPDATE makes SET discarded_at = ? WHERE id = 3", AT);
+        agent.useMind({
+          moderate: trustWords,
+          takeTurn: async (_seen, act) => {
+            await act({
+              id: "rummage",
+              action: { type: "rummage", query: "LEAF" },
+            });
+
+            return { thought: null };
+          },
+        });
+        await agent.beatAt(AT);
+        const chest = agent.state?.chest;
+
+        const matches = inBox(sql, [], 1, loadWorld(sql)?.search).map(
+          (p) => p.id
+        );
+
+        agent.useMind(placing(1, "mat"));
+        await agent.beatAt(AT + STEP);
+        const shown = agent.state?.display ?? [];
+
+        return {
+          matches,
+          chest,
+          shown,
+          page: agent.readGallery()?.things.at(-1),
+          stored: inBox(sql, shown, 1, "leaf").map((p) => p.id),
+          exact: inBox(sql, shown, 1, "Kite 2").map((p) => p.id),
+          number: inBox(sql, shown, 1, "2").map((p) => p.id),
+          literal: inBox(sql, shown, 1, "%"),
+          search: loadWorld(sql)?.search,
+        };
+      }
+    );
+
+    expect(result).toMatchObject({
+      matches: [2, 1],
+      chest: [{ id: 10 }, { id: 9 }],
+      shown: [{ id: 1, spot: "mat" }],
+      page: { mount: "easel", since: 1, daysHere: 0 },
+      stored: [2],
+      exact: [2],
+      number: [2],
+      literal: [],
+      search: null,
     });
   });
 

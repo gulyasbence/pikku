@@ -1,6 +1,6 @@
 import type { Creature } from "./creature.ts";
 import type { GiftOnMap } from "./gifts.ts";
-import type { Displayed } from "./home.ts";
+import type { Displayed, Home, Piece } from "./home.ts";
 import type { Said, WorldEvent } from "./world.ts";
 
 /**
@@ -32,6 +32,8 @@ export interface ViewerState {
   gifts?: GiftOnMap[];
   /** Things Pikku has put out in the Hollow and the Shed. */
   display?: Displayed[];
+  home?: Home;
+  chest?: Pick<Piece, "id" | "width" | "height">[];
   /**
    * How many letters from other creatures are waiting at the Post Office
    * for Pikku to collect. A world with no post office to write through has

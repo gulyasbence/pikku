@@ -4,7 +4,8 @@ import { advanceCreature } from "./creature.ts";
 import { describeDone, describeSeen } from "./describe.ts";
 import type { Familiar } from "./familiarity.ts";
 import { familiarWith, notice } from "./familiarity.ts";
-import type { Displayed } from "./home.ts";
+import { FIRST_HOME } from "./home.ts";
+import type { Displayed, Home } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 
 /**
@@ -19,6 +20,9 @@ export interface World {
   seed: number;
   /** The things Pikku has put out, at most one in each spot. */
   display: Displayed[];
+  home: Home;
+  /** A search made on the previous turn, never sent to visitors. */
+  search: string | null;
   creature: Creature;
   /** When each thing with a cooldown may next be done, by key. */
   cooldowns: Record<string, number>;
@@ -96,6 +100,8 @@ const STARTING_NEED = 0.8;
 export const createWorld = (seed: number, at: number): World => ({
   cooldowns: {},
   display: [],
+  home: FIRST_HOME,
+  search: null,
   familiar: familiarWith(["hollow"]),
   creature: {
     activity: { endsAt: null, kind: "idle", placeId: "hollow", startedAt: at },
@@ -140,8 +146,13 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
 
   const events: WorldEvent[] = [];
   let { familiar } = world;
+  const home = { ...world.home };
 
   for (const activity of finished) {
+    if (activity.kind === "nap" || activity.kind === "sleeping") {
+      home.rests += 1;
+    }
+
     const text = describeDone(activity);
 
     if (text !== null && activity.endsAt !== null) {
@@ -155,7 +166,7 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
       ({ familiar } = noticed);
 
       const aside = [
-        describeSeen(activity, world.seed, world.display),
+        describeSeen(activity, world.seed, world.display, home),
         noticed.aside,
       ]
         .filter(Boolean)
@@ -165,5 +176,5 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
     }
   }
 
-  return { events, world: { ...world, creature, familiar } };
+  return { events, world: { ...world, creature, familiar, home } };
 };

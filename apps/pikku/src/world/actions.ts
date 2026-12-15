@@ -30,10 +30,10 @@ import {
   nextDayAt,
   nextWakeAt,
 } from "./clock.ts";
-import { REFUSAL_HIT, clampMoodBump } from "./creature.ts";
+import { REFUSAL_HIT, clampMoodBump, dayNumber } from "./creature.ts";
 import { describeDoing } from "./describe.ts";
-import { arrange } from "./home.ts";
-import type { Arrangement, Piece } from "./home.ts";
+import { arrange, clothName, spotsAt } from "./home.ts";
+import type { Arrangement, Decoration, Piece, Rummage } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 import {
   LANDMARKS,
@@ -58,6 +58,8 @@ import { advanceWorld } from "./world.ts";
  */
 export type Action =
   | Arrangement
+  | Decoration
+  | Rummage
   | { type: "go_to"; place: PlaceId }
   | { type: "use_place" }
   | { type: "inspect" }
@@ -129,6 +131,14 @@ export const labelAction = (action: Action): string => {
 
     case "browse": {
       return `browse "${action.topic}"`;
+    }
+
+    case "decorate": {
+      return `decorate ${action.part} ${clothName(action)}`;
+    }
+
+    case "rummage": {
+      return "rummage";
     }
 
     case "arrange": {
@@ -797,7 +807,7 @@ const startWrite = (
 
 const putInPlace = (
   world: World,
-  action: Arrangement,
+  action: Arrangement | Decoration | Rummage,
   at: number,
   stored: readonly Piece[]
 ): Acted => {
@@ -807,7 +817,7 @@ const putInPlace = (
     return refuseAway(world, landmark, at);
   }
 
-  if (isRepetitive(world, action.type)) {
+  if (isRepetitive(world, "arrange")) {
     return refuse(
       world,
       at,
@@ -816,28 +826,62 @@ const putInPlace = (
     );
   }
 
-  const change = arrange(world.display, stored, placeId, action);
+  const leave = (reason: string): Acted =>
+    refuse(world, at, reason, "Pikku left things as they were.");
 
-  if (!change.ok) {
-    return refuse(
-      world,
-      at,
-      change.reason,
-      "Pikku looked for a place for something and left things as they were."
+  const done = (
+    text: string,
+    changes: Partial<Pick<World, "display" | "home" | "search">>
+  ): Acted => ({
+    events: [{ at, kind: "arranged", link: "/gallery", text }],
+    result: { ok: true, summary: text },
+    world: {
+      ...world,
+      ...changes,
+      recentActions: [...world.recentActions, "arrange"].slice(-RECENT_ACTIONS),
+    },
+  });
+
+  if (action.type === "decorate") {
+    if (placeId !== HOME) {
+      return leave("The cloth is in the Hollow.");
+    }
+
+    const { part, colour, pattern } = action;
+
+    const current = world.home[part];
+
+    if (current.colour === colour && current.pattern === pattern) {
+      return leave("That cloth is already there.");
+    }
+
+    return done(
+      `Pikku changed the cloth on the ${part} to ${clothName(action)}.`,
+      {
+        home: { ...world.home, [part]: { colour, pattern } },
+      }
     );
   }
 
-  return {
-    events: [{ at, kind: "arranged", link: "/gallery", text: change.text }],
-    result: { ok: true, summary: change.text },
-    world: {
-      ...world,
-      display: change.display,
-      recentActions: [...world.recentActions, action.type].slice(
-        -RECENT_ACTIONS
-      ),
-    },
-  };
+  if (action.type === "rummage") {
+    if (spotsAt(placeId).length === 0) {
+      return leave("Look through your box in the Hollow or the Shed.");
+    }
+
+    return done("Pikku rummaged through the box.", { search: action.query });
+  }
+
+  const change = arrange(
+    world.display,
+    stored,
+    placeId,
+    action,
+    dayNumber(world.creature, at)
+  );
+
+  return change.ok
+    ? done(change.text, { display: change.display })
+    : leave(change.reason);
 };
 
 const say = (world: World, text: string, at: number): Acted => {
@@ -930,7 +974,7 @@ export const act = (
   stored: readonly Piece[] = []
 ): Acted => {
   const advanced = advanceWorld(world, at);
-  const current = advanced.world;
+  const current = { ...advanced.world, search: null };
   const { activity } = current.creature;
 
   let acted: Acted;
@@ -959,7 +1003,11 @@ export const act = (
     acted = startWatch(current, at);
   } else if (action.type === "browse") {
     acted = startBrowse(current, action.topic, at);
-  } else if (action.type === "arrange") {
+  } else if (
+    action.type === "arrange" ||
+    action.type === "decorate" ||
+    action.type === "rummage"
+  ) {
     acted = putInPlace(current, action, at, stored);
   } else if (action.type === "make") {
     acted = startMake(current, action.what, at);

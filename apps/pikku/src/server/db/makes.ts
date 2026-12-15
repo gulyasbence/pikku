@@ -139,19 +139,45 @@ export const madeThings = (
  * is in the box unless it was given up for good. Bring the most recent to
  * the top, and turn up one older thing each day so nothing is buried forever.
  */
-export const inBox = (
-  sql: SqlStorage,
-  display: readonly Displayed[],
-  day: number
-): Piece[] => {
-  const out = JSON.stringify(display.map(({ id }) => id));
-
-  const available = `FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+const inStorage = `FROM makes WHERE status = 'done' AND told_at IS NOT NULL
     AND picture IS NOT NULL AND discarded_at IS NULL
     AND id NOT IN (SELECT value FROM json_each(?))`;
 
-  const pieces = `SELECT id, title, shows, width, height ${available}
-    ORDER BY COALESCE(stored_at, told_at) DESC, id DESC`;
+const byRecency = "ORDER BY COALESCE(stored_at, told_at) DESC, id DESC";
+
+export const chestLid = (sql: SqlStorage, display: readonly Displayed[]) =>
+  sql
+    .exec<Pick<Piece, "id" | "width" | "height">>(
+      `SELECT id, width, height ${inStorage} ${byRecency} LIMIT 2`,
+      JSON.stringify(display.map(({ id }) => id))
+    )
+    .toArray();
+
+export const inBox = (
+  sql: SqlStorage,
+  display: readonly Displayed[],
+  day: number,
+  search: string | null = null
+): Piece[] => {
+  const out = JSON.stringify(display.map(({ id }) => id));
+
+  if (search !== null) {
+    return sql
+      .exec<Pick<Piece, keyof Piece>>(
+        `SELECT id, title, shows, width, height ${inStorage}
+        AND (instr(lower(title), lower(?)) OR instr(lower(shows), lower(?)) OR CAST(id AS TEXT) = ?)
+        ORDER BY CAST(id AS TEXT) = ? DESC, lower(title) = lower(?) DESC, id DESC LIMIT 4`,
+        out,
+        search,
+        search,
+        search,
+        search,
+        search
+      )
+      .toArray();
+  }
+
+  const pieces = `SELECT id, title, shows, width, height ${inStorage} ${byRecency}`;
 
   const top = sql
     .exec<Pick<Piece, keyof Piece>>(`${pieces} LIMIT ?`, out, MADE_RECALLED)
@@ -159,7 +185,7 @@ export const inBox = (
 
   if (top.length === MADE_RECALLED) {
     const older =
-      sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${available}`, out).one()
+      sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${inStorage}`, out).one()
         .n - MADE_RECALLED;
 
     if (older > 0) {
@@ -196,7 +222,7 @@ export const putAway = (
       ? action.id
       : before.find(({ spot }) => spot === action.to)?.id;
 
-  if (id !== undefined) {
+  if (id !== undefined && (action.to === "store" || id !== action.id)) {
     sql.exec("UPDATE makes SET stored_at = ? WHERE id = ?", at, id);
   }
 };

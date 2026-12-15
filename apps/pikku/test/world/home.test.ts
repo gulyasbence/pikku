@@ -5,7 +5,7 @@ import { MINUTE } from "../../src/world/clock.ts";
 import { describeSeen } from "../../src/world/describe.ts";
 import type { Arrangement, Destination, Piece } from "../../src/world/home.ts";
 import { arrange } from "../../src/world/home.ts";
-import { createWorld } from "../../src/world/world.ts";
+import { createWorld, advanceWorld } from "../../src/world/world.ts";
 
 const AT = 1_800_000_000_000;
 
@@ -35,9 +35,15 @@ describe("putting things out", () => {
 
     expect(labelAction(move(1, "mat"))).toBe("arrange 1 mat");
     expect(start.display).toStrictEqual([]);
-    expect(first.world.display).toStrictEqual([{ ...KITE, spot: "bedside" }]);
-    expect(second.world.display).toStrictEqual([{ ...KITE, spot: "mat" }]);
-    expect(third.world.display).toStrictEqual([{ ...WALL, spot: "mat" }]);
+    expect(first.world.display).toStrictEqual([
+      { ...KITE, spot: "bedside", mount: "easel", since: 1 },
+    ]);
+    expect(second.world.display).toStrictEqual([
+      { ...KITE, spot: "mat", mount: "easel", since: 1 },
+    ]);
+    expect(third.world.display).toStrictEqual([
+      { ...WALL, spot: "mat", mount: "easel", since: 1 },
+    ]);
     expect(third.events).toStrictEqual([
       {
         kind: "arranged",
@@ -49,6 +55,73 @@ describe("putting things out", () => {
     expect(
       act(third.world, move(2, "store"), AT + 3 * MINUTE).result.ok
     ).toBeFalsy();
+  });
+
+  it("dates a stay by island day, keeping it through a change of mount", () => {
+    const start = createWorld(1, AT);
+    const set = act(start, move(1, "mat"), AT, BOX);
+
+    const pin = act(
+      set.world,
+      { ...move(1, "mat"), mount: "pin" },
+      AT + 1440 * MINUTE
+    );
+
+    expect(pin.world.display[0]).toStrictEqual({
+      ...KITE,
+      spot: "mat",
+      since: 1,
+      mount: "pin",
+    });
+    expect(pin.events[0]?.text).toContain("pinned to timber");
+    const moved = act(pin.world, move(1, "bedside"), AT + 1441 * MINUTE);
+    expect(moved.world.display[0]).toStrictEqual({
+      ...KITE,
+      spot: "bedside",
+      since: 2,
+      mount: "pin",
+    });
+  });
+
+  it("lets Pikku change one cloth at home and counts only completed rests", () => {
+    const start = createWorld(1, AT);
+
+    const change = {
+      type: "decorate",
+      part: "bed",
+      colour: "olive",
+      pattern: "checks",
+    } as const;
+
+    const search = { type: "rummage", query: "leaf" } as const;
+    expect(labelAction(change)).toBe("decorate bed olive and cream checks");
+    expect(labelAction(search)).toBe("rummage");
+    const set = act(start, change, AT);
+    expect(set.world.home.bed).toStrictEqual({
+      colour: "olive",
+      pattern: "checks",
+    });
+    expect(act(set.world, change, AT).result.ok).toBeFalse();
+    const nap = act(set.world, { type: "use_place" }, AT);
+    expect(nap.world.home.rests).toBe(0);
+    const woke = advanceWorld(nap.world, AT + 31 * MINUTE);
+    expect(woke.world.home.rests).toBe(1);
+    expect(advanceWorld(woke.world, AT + 32 * MINUTE).world.home.rests).toBe(1);
+
+    const look = act(set.world, { type: "inspect" }, AT).world.creature
+      .activity;
+
+    expect(
+      describeSeen(look, 1, [], { ...set.world.home, rests: 120 })
+    ).toContain("the mat is fading");
+    const away = createWorld(1, AT);
+    away.creature.activity.placeId = "cafe";
+    expect(act(away, change, AT).result.ok).toBeFalse();
+    expect(act(away, search, AT).result.ok).toBeFalse();
+    const found = act(set.world, search, AT);
+    expect(found.world.search).toBe("leaf");
+    expect(found.events[0]?.text).not.toContain("leaf");
+    expect(act(found.world, move(1, "mat"), AT, BOX).world.search).toBeNull();
   });
 
   it("lets a piece travel in the box, or go for good", () => {

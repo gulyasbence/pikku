@@ -1095,6 +1095,16 @@ components:
       type: object
       required: [id, title, shows, what, width, height, at, day, spot]
       properties:
+        mount:
+          type: string
+          enum: [easel, string, pin, prop]
+          description: How the thing is displayed, when it is out.
+        since:
+          type: integer
+          description: First day of this uninterrupted stay in this spot, when known.
+        daysHere:
+          type: integer
+          description: Island day boundaries crossed since placement, when known.
         spot:
           type: string
           enum: [bedside, mat, bench, door, stored, discarded]

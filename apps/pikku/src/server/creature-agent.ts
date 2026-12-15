@@ -162,6 +162,7 @@ import {
   beginMake,
   endMake,
   inBox,
+  chestLid,
   madeCount,
   madeThings,
   madeTitles,
@@ -3617,7 +3618,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           stored:
             observation.landmark === null &&
             spotsAt(observation.place).length > 0
-              ? inBox(this.#sql, world.display, observation.day)
+              ? inBox(this.#sql, world.display, observation.day, world.search)
               : [],
           flag: inLetterbox(this.#sql) + this.#lettersIn() > 0,
           madeToday: thingMadeOn(this.#sql, observation.day),
@@ -4213,6 +4214,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       events: recentEvents(this.#sql, VIEWER_EVENTS),
       gifts: giftsOnMap(this.#sql, GIFTS_SHOWN),
       display: world.display,
+      home: world.home,
+      chest: chestLid(this.#sql, world.display),
       letters: this.#lettersIn(),
       said: world.said,
       seed: world.seed,
